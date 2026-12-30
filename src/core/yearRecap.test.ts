@@ -1,0 +1,72 @@
+// Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
+import { recapWindow, yearRecap } from "./yearRecap";
+
+let failures = 0, checks = 0;
+function ok(cond: boolean, what: string) { checks++; if (!cond) { failures++; console.error(`  FAIL ${what}`); } }
+const T = (s: string) => new Date(s).getTime();
+
+// When it shows.
+ok(recapWindow(T("2026-12-24T23:59:00Z")) === null, "not on Christmas Eve");
+const xmas = recapWindow(T("2026-12-25T00:00:00Z"));
+ok(xmas?.year === 2026 && xmas.open, "Christmas Day: 2026, still open");
+ok(recapWindow(T("2026-12-31T23:59:00Z"))?.open === true, "New Year's Eve: still open");
+const jan = recapWindow(T("2027-01-01T00:01:00Z"));
+ok(jan?.year === 2026 && !jan.open, "New Year's Day: still 2026, closed");
+ok(recapWindow(T("2027-01-31T12:00:00Z"))?.year === 2026, "all of January");
+ok(recapWindow(T("2027-02-01T00:00:00Z")) === null, "gone in February");
+
+const players = ["sam", "zaach", "charlie", "hugh"].map((id) => ({ id, name: id }));
+let n = 0;
+const M = (p1: string, p2: string, winner: string, day: string, status = "confirmed") =>
+  ({ id: "m" + n++, p1, p2, winner, date: T(day + "T12:00:00Z"), status });
+const matches: any[] = [
+  M("sam", "zaach", "p2", "2025-05-01"),
+  M("sam", "charlie", "p1", "2025-06-01"),
+  M("sam", "hugh", "p1", "2018-06-01", "legacy"),
+  M("zaach", "sam", "p1", "2026-03-01"),
+  M("sam", "zaach", "p1", "2026-09-01"),
+  M("sam", "charlie", "p1", "2026-09-08"),
+  M("charlie", "sam", "p2", "2026-09-15"),
+  M("sam", "charlie", "draw", "2026-10-01"),
+  M("hugh", "sam", "p2", "2026-11-01"),
+  M("sam", "charlie", "p2", "2026-11-02", "short"),
+  M("sam", "charlie", "p2", "2026-11-03", "disputed"),
+];
+const now = T("2026-12-26T12:00:00Z");
+const r = yearRecap("sam", 2026, players, matches, [], now)!;
+const s = r.singles!;
+ok(s.w === 4 && s.d === 1 && s.l === 1 && s.played === 6, "2026 is 4-1-1; short and disputed count for nothing");
+ok(s.winRate === 67 && s.unbeatenRate === 83, "won 67%, unbeaten 83%");
+ok(s.bestRun === 3, "three in a row in September");
+ok(s.busiestMonth?.month === 8 && s.busiestMonth.played === 3, "September busiest, 3 matches");
+ok(s.form.join("") === "WWWDW", "last five, oldest first");
+ok(s.ahead.map((x) => x.id).join() === "charlie,hugh" && s.level[0].id === "zaach" && !s.behind.length, "ahead of two, level with Zaach on the year alone");
+ok(s.mostPlayed?.id === "charlie" && s.mostPlayed.w === 2 && s.mostPlayed.d === 1, "Charlie most played, 2-1-0");
+ok(s.nemesis === null, "nobody leads him this year");
+ok(r.firstWins.join() === "zaach", "first win over Zaach; Hugh was beaten in a legacy year, Charlie last year");
+ok(r.before?.played === 2 && r.before.winRate === 50, "last year: 2 played, half won; legacy not in it");
+ok(!!r.bestWin && matches.find((m) => m.id === r.bestWin!.matchId).date >= T("2026-01-01"), "best win is from this year");
+ok(r.doubles === null, "no doubles, no doubles side");
+
+// The point of the thing: a game between Christmas and New Year joins, and a
+// January one doesn't, even when both are logged by the time it is read.
+const later = [...matches, M("sam", "zaach", "p1", "2026-12-28"), M("sam", "zaach", "p2", "2027-01-02")];
+const r2 = yearRecap("sam", 2026, players, later, [], T("2027-01-05T12:00:00Z"))!;
+ok(r2.singles!.played === 7 && r2.singles!.w === 5, "28 December joins, 2 January doesn't");
+const frozen = yearRecap("sam", 2026, players, later.slice(0, -1), [], T("2027-01-20T12:00:00Z"))!;
+ok(r2.ratingChange === frozen.ratingChange && JSON.stringify(r2.place) === JSON.stringify(frozen.place), "January results never move last year's rating or place");
+
+// Doubles sits beside singles, never in it.
+const dbl: any[] = [
+  { id: "d1", playedAt: T("2026-04-01T12:00:00Z"), teamA: ["sam", "hugh"], teamB: ["zaach", null], winner: "A" },
+  { id: "d2", playedAt: T("2026-04-02T12:00:00Z"), teamA: ["zaach", "charlie"], teamB: ["hugh", "sam"], winner: "A" },
+  { id: "d3", playedAt: T("2025-04-02T12:00:00Z"), teamA: ["zaach", "charlie"], teamB: ["hugh", "sam"], winner: "A" },
+];
+const r3 = yearRecap("sam", 2026, players, matches, dbl, now)!;
+ok(r3.singles!.played === 6 && r3.doubles!.played === 2 && r3.doubles!.w === 1, "doubles counted apart");
+ok(r3.doubles!.partner?.id === "hugh" && r3.doubles!.partner.w === 1, "partner most played with");
+ok(yearRecap("hugh", 2025, players, matches, dbl, now)?.singles === null, "a doubles-only year still has a recap");
+ok(yearRecap("hugh", 2024, players, matches, dbl, now) === null, "no games, no recap");
+
+console.log(`yearRecap: ${checks - failures}/${checks} passed`);
+if (failures) process.exit(1);

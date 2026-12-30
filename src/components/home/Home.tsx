@@ -44,12 +44,14 @@ export interface HomeProps {
   /** "Winter 2026/27 · 132 days left" — brief item 1. First thing under the
    *  greeting while a season runs. */
   seasonBanner?: React.ReactNode;
+  /** Your year on one card, 25 December to the end of January. */
+  yearRecap?: React.ReactNode;
   /** The newsfeed. */
   children?: React.ReactNode;
 }
 
 export function Home({
-  header, standing, doublesCard, modeSwitch, focus, awaitingResult, levelRecheck, whatsNew, seasonBanner,
+  header, standing, doublesCard, modeSwitch, focus, awaitingResult, levelRecheck, whatsNew, seasonBanner, yearRecap,
   onResolveFixture, onCancelFixture, children,
 }: HomeProps) {
   let step = 0;
@@ -64,6 +66,8 @@ export function Home({
       <HomeHeader {...header} />
       {modeSwitch && <div style={{ margin: "-6px -16px 14px" }}>{modeSwitch}</div>}
       {seasonBanner}
+
+      {yearRecap && <Reveal index={step++}>{yearRecap}</Reveal>}
 
       {standing && (
         <Reveal index={step++} style={{ marginBottom: 12 }}>

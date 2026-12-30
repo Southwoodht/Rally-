@@ -109,6 +109,8 @@ const DEV_LEAGUE_ID = "g_debug";
 const DEV_SEED_KEY = "g_main";
 import { LoadingScreen, splashHasLifted } from "@/components/ui/LoadingScreen";
 import { WhatsNew } from "@/components/home/WhatsNew";
+import { YearRecap, YearRecapCard } from "@/components/recap/YearRecap";
+import { recapWindow, yearRecap } from "@/core/yearRecap";
 import { RELEASE } from "@/lib/whatsNew";
 import { predictProb } from "@/core/predict";
 import { AUTO_CANCEL_DAYS, DEFAULT_DURATION_MINUTES } from "@/core/booking";
@@ -383,6 +385,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
   // Find a player opens over the app (zIndex 119, under a profile at 120),
   // so Back from a profile it opened returns to the results.
   const [searchOpen, setSearchOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
 
   // Acting on where the profile page sent us, once the league is loaded.
   //
@@ -1365,6 +1368,19 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
   }, [tab, myAuthId, gid, gdata]);
 
 
+  // Your year on one card (core/yearRecap.ts), 25 December to 31 January.
+  // Counted from the matches on every change, so a game logged between
+  // Christmas and New Year is in it straight away. One club at a time.
+  // Up here because hooks must run before the early returns below, and only
+  // ever for your own row: meId further down falls back to the first player.
+  const recapOn = recapWindow();
+  const recapMe = players.some((p) => p.id === gdata.me) ? gdata.me : null;
+  const myRecap = useMemo(
+    () => recapOn && recapMe && !personal
+      ? yearRecap(recapMe, recapOn.year, players, matches, doublesEnabled ? doubles.matches : [])
+      : null,
+    [recapOn?.year, recapMe, personal, players, matches, doublesEnabled, doubles.matches], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   if (friendlyUnavailable) return (
     <div style={{ ...wrap, minHeight: "100vh", padding: "24px 18px 24px" }}>
       <div style={{ maxWidth: 520, margin: "0 auto" }}>
@@ -2452,6 +2468,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
               ],
             } : null}
             focus={homeDoubles ? doublesFocus : homeData?.focus ? { ...homeData.focus, onBook: () => setTab("fixtures"), onOpenPlayer: openProfile } : null}
+            yearRecap={recapOn && myRecap ? <YearRecapCard recap={myRecap} open={recapOn.open} onOpen={() => setRecapOpen(true)} /> : undefined}
             whatsNew={newsSeen !== undefined && newsSeen !== RELEASE ? <WhatsNew onDismiss={closeWhatsNew} /> : null}
             // Re-picking your own level is the organisers' now (brief item 2),
             // so the card only appears where a pick is still yours to make:
@@ -2944,6 +2961,11 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
               <button onClick={async () => { setMenuOpen(false); try { await supabase?.auth.signOut(); } catch {} if (typeof window !== "undefined") window.location.href = "/"; }} style={listRow}><LogOut size={18} color={BALL} /><span style={{ flex: 1, textAlign: "left", fontFamily: body, fontSize: 15, color: CHALK }}>Log out</span></button>
             </div>
           </div>
+        </div>
+      )}
+      {recapOpen && recapOn && myRecap && (
+        <div className="sw-overlay" style={{ position: "fixed", inset: 0, zIndex: 119, overflowY: "auto", WebkitOverflowScrolling: "touch", background: COURT }}>
+          <YearRecap recap={myRecap} open={recapOn.open} me={players.find((p: any) => p.id === recapMe)} players={players} clubName={group?.name || leagueName || "Club"} onBack={() => setRecapOpen(false)} />
         </div>
       )}
       {searchOpen && (

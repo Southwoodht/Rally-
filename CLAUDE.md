@@ -1524,6 +1524,20 @@ tap opens the match (onOpenMatch). No view = the old card list (ladder).
 Competitions' list now renders the children (Your matches) first, then
 each competition as one row: name, type, "X of Y played" and a thin bar.
 
+**Year recap (built 2026-12-30, on branch `claude/brave-meitner-9tpycz`;
+no SQL).** Sam: "a card of your year... shows on 25th December, then any
+games in between to new year can auto be added". `core/yearRecap.ts`
+(tested) counts it from the matches every time and stores nothing — that IS
+the auto-adding. `recapWindow()` shows it 25 December to 31 January, UK
+time (January is Claude's choice, not Sam's ruling); from 1 January the
+year is closed but a late-logged December game still lands in it, and
+January results never move its place or rating. A card on Home
+(`YearRecapCard`) opens `recap/YearRecap.tsx` over the app; Share draws
+lib/shareCard.ts with `year` set. One club at a time, singles and doubles on
+a switch and never added together. Rating change is hidden while the ± at
+either end is over 130. `myRecap` in RallyApp sits ABOVE the early returns
+because it is a hook.
+
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.
 `ui/SwipeBack.tsx` (root layout) presses the screen's OWN Back button: any

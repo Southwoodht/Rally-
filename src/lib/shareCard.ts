@@ -29,6 +29,9 @@ export interface ShareCardData {
   /** "Seacourt Men's Singles · Champion · 2019". */
   trophies: string[];
   achievements: { done: string[]; total: number };
+  /** The year recap (components/recap/YearRecap.tsx): the same card, headed
+   *  with the year, with the year's facts where the achievements go. */
+  year?: { year: number; sport: "singles" | "doubles"; facts: Array<{ label: string; value: string; sub?: string }> };
 }
 
 export interface H2H { name: string; w: number; d: number; l: number; /** legacy results, beside the record */ legacy?: number }
@@ -97,7 +100,7 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   const TROPHY_CAP = 6, ACH_CAP = 12;
   const trophyRows = Math.min(TROPHY_CAP, d.trophies.length) + (d.trophies.length > TROPHY_CAP ? 1 : 0);
   const achRows = Math.ceil(Math.min(ACH_CAP, d.achievements.done.length) / 2) + (d.achievements.done.length > ACH_CAP ? 1 : 0);
-  const lower = Math.max(1, d.trophies.length ? trophyRows : achRows);
+  const lower = Math.max(1, d.year ? d.year.facts.length : d.trophies.length ? trophyRows : achRows);
   const H = Math.max(1350, top + 98 + (lower - 1) * 42 + 60 + 84);
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
@@ -133,7 +136,10 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   c.textBaseline = "alphabetic"; c.textAlign = "left";
   c.fillStyle = INK; c.font = `700 62px ${display}`;
   c.fillText(fit(c, d.name, W - 120 - 350), 350, 270);
-  if (d.level) { c.fillStyle = MID; c.font = `600 30px ${body}`; c.fillText(fit(c, d.level, W - 120 - 350), 350, 320); }
+  if (d.year) {
+    c.fillStyle = BRASS; c.font = `700 40px ${display}`;
+    c.fillText(d.year.sport === "doubles" ? `My ${d.year.year} in doubles` : `My ${d.year.year}`, 350, 322);
+  } else if (d.level) { c.fillStyle = MID; c.font = `600 30px ${body}`; c.fillText(fit(c, d.level, W - 120 - 350), 350, 320); }
   if (d.form.length) {
     const dots = d.form.slice(-5), size = 22, gap = 12;
     c.fillStyle = MID; c.font = `600 24px ${body}`; c.fillText("Last 5", 350, 372);
@@ -209,7 +215,7 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   // Everybody, by name: the better of, and the worse of.
   const line = (y: number) => { c.strokeStyle = LINE; c.lineWidth = 2; c.beginPath(); c.moveTo(120, y); c.lineTo(W - 120, y); c.stroke(); };
   line(800);
-  const rated = (h: H2H) => (h.d ? `${h.w}–${h.d}–${h.l}` : `${h.w}–${h.l}`);
+  const rated = (h: H2H) => (h.d || d.year ? `${h.w}–${h.d}–${h.l}` : `${h.w}–${h.l}`);
   const rec = (h: H2H) => {
     const has = h.w + h.d + h.l > 0;
     if (!h.legacy) return rated(h);
@@ -239,7 +245,16 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   // Trophies, or achievements when there are none.
   line(top);
   c.textAlign = "left";
-  if (d.trophies.length) {
+  if (d.year) {
+    c.fillStyle = INK; c.font = `700 30px ${body}`; c.fillText("The year in short", 120, top + 52);
+    d.year.facts.forEach((f, i) => {
+      const y = top + 98 + i * 42;
+      c.textAlign = "left"; c.fillStyle = MID; c.font = `600 26px ${body}`; c.fillText(f.label, 120, y);
+      const lw = c.measureText(f.label).width;
+      c.textAlign = "right"; c.fillStyle = INK; c.font = `600 27px ${body}`;
+      c.fillText(fit(c, f.sub ? `${f.value} · ${f.sub}` : f.value, W - 240 - lw - 24), W - 120, y);
+    });
+  } else if (d.trophies.length) {
     c.fillStyle = INK; c.font = `700 30px ${body}`; c.fillText(`Trophies · ${d.trophies.length}`, 120, top + 52);
     d.trophies.slice(0, TROPHY_CAP).forEach((t, i) => {
       const y = top + 98 + i * 42;
@@ -285,7 +300,7 @@ export async function shareProfileCard(d: ShareCardData): Promise<"shared" | "sa
   const cv = await drawProfileCard(d);
   const blob: Blob | null = await new Promise((res) => cv.toBlob(res, "image/png"));
   if (!blob) throw new Error("Couldn't make the picture.");
-  const file = new File([blob], `${d.name.replace(/\s+/g, "-").toLowerCase()}-southwood.png`, { type: "image/png" });
+  const file = new File([blob], `${d.name.replace(/\s+/g, "-").toLowerCase()}${d.year ? "-" + d.year.year : ""}-southwood.png`, { type: "image/png" });
   const nav: any = navigator;
   if (nav.canShare && nav.canShare({ files: [file] })) {
     try { await nav.share({ files: [file], title: `${d.name} on Southwood` }); return "shared"; }
