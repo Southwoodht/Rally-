@@ -110,7 +110,7 @@ const DEV_SEED_KEY = "g_main";
 import { LoadingScreen, splashHasLifted } from "@/components/ui/LoadingScreen";
 import { WhatsNew } from "@/components/home/WhatsNew";
 import { YearRecap, YearRecapCard } from "@/components/recap/YearRecap";
-import { recapWindow, yearRecap } from "@/core/yearRecap";
+import { recapWindow, recapYears, yearRecap } from "@/core/yearRecap";
 import { RELEASE } from "@/lib/whatsNew";
 import { predictProb } from "@/core/predict";
 import { AUTO_CANCEL_DAYS, DEFAULT_DURATION_MINUTES } from "@/core/booking";
@@ -1380,6 +1380,12 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
       ? yearRecap(recapMe, recapOn.year, players, matches, doublesEnabled ? doubles.matches : [])
       : null,
     [recapOn?.year, recapMe, personal, players, matches, doublesEnabled, doubles.matches], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // A card for each year (Sam: "a card for each year and you can compare
+  // them"), each counted only when it is opened.
+  const recapLoad = useCallback(
+    (y: number) => y === myRecap?.year ? myRecap : recapMe ? yearRecap(recapMe, y, players, matches, doublesEnabled ? doubles.matches : []) : null,
+    [myRecap, recapMe, players, matches, doublesEnabled, doubles.matches],
   );
   const recapSide = myRecap && (myRecap.singles || myRecap.doubles);
   const recapNote = myRecap && recapSide ? {
@@ -2970,7 +2976,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
       )}
       {recapOpen && recapOn && myRecap && (
         <div className="sw-overlay" style={{ position: "fixed", inset: 0, zIndex: 119, overflowY: "auto", WebkitOverflowScrolling: "touch", background: COURT }}>
-          <YearRecap recap={myRecap} open={recapOn.open} me={players.find((p: any) => p.id === recapMe)} players={players} clubName={group?.name || leagueName || "Club"} onBack={() => setRecapOpen(false)} />
+          <YearRecap thisYear={myRecap.year} years={recapYears(recapMe!, matches, doublesEnabled ? doubles.matches : [], myRecap.year)} sportYears={{ singles: recapYears(recapMe!, matches, [], myRecap.year), doubles: recapYears(recapMe!, [], doublesEnabled ? doubles.matches : [], myRecap.year) }} load={recapLoad} open={recapOn.open} me={players.find((p: any) => p.id === recapMe)} players={players} clubName={group?.name || leagueName || "Club"} onBack={() => setRecapOpen(false)} />
         </div>
       )}
       {searchOpen && (

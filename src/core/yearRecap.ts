@@ -4,7 +4,9 @@ import { GLICKO_PROVISIONAL_RD, glickoStandings } from "./glicko";
 import { countsAsPlayed, isLegacy } from "./matchStatus";
 import { opponentStrength } from "./official";
 import { pickNemesis, topRivals, type H2HRecord } from "./rivals";
+import { orientToWinner, parseSets, type SetScore } from "./sets";
 import { yearOf } from "./yearRecord";
+import { yearScores, type YearScores } from "./yearScores";
 
 /**
  * Your year on one card (Sam, 2026-12-30: "a card of your year... maybe it
@@ -58,6 +60,8 @@ export interface YearSide {
   nemesis: H2HRecord | null;
   /** 0-11; the earlier month on a tie. */
   busiestMonth: { month: number; played: number } | null;
+  /** Sets, games, 6-0s... Null when no match had a usable score. */
+  scores: YearScores | null;
 }
 
 export interface YearRecap {
@@ -74,6 +78,8 @@ export interface YearRecap {
   /** What the year did to the Table's rating. Null while the ± is too wide
    *  for the number to mean much. */
   ratingChange: number | null;
+  /** That rating when the year ended (or now), once its own ± is narrow enough. */
+  rating: number | null;
 }
 
 const monthOf = (ts: number): number =>
@@ -92,7 +98,7 @@ function tally(rows: Array<{ id: string; o: Outcome }>): H2HRecord[] {
 }
 
 /** Rows oldest first. */
-function sideOf(rows: Array<{ date: number; o: Outcome; opponents: string[] }>): YearSide | null {
+function sideOf(rows: Array<{ id: string; date: number; o: Outcome; opponents: string[]; sets: SetScore[] | null }>): YearSide | null {
   const played = rows.length;
   if (!played) return null;
   let w = 0, d = 0, l = 0, run = 0, bestRun = 0;
@@ -115,7 +121,32 @@ function sideOf(rows: Array<{ date: number; o: Outcome; opponents: string[] }>):
     mostPlayed: topRivals(people, 1)[0] || null,
     nemesis: pickNemesis(people),
     busiestMonth: { month: months.indexOf(top), played: top },
+    scores: yearScores(rows),
   };
+}
+
+/** The score with the player's games first, or null when there isn't one or
+ *  it contradicts the result. */
+function myScore(m: any, playerId: string): SetScore[] | null {
+  const raw = parseSets(m.score);
+  const sets = raw && orientToWinner(raw, m.winner);
+  if (!sets) return null;
+  return m.p1 === playerId ? sets : sets.map((s) => ({ a: s.b, b: s.a }));
+}
+
+/** Doubles keeps its sets in their own column, team A's games first. */
+function doublesScore(m: any, onA: boolean): SetScore[] | null {
+  const sets: SetScore[] = Array.isArray(m.sets) ? m.sets : [];
+  return sets.length ? (onA ? sets : sets.map((s) => ({ a: s.b, b: s.a }))) : null;
+}
+
+/** Every year they have a counted game in, newest first, up to `upTo`: one
+ *  card each. Legacy results don't make a year; they are in no record. */
+export function recapYears(playerId: string, matches: any[], doubles: DoublesMatch[], upTo: number): number[] {
+  const years = new Set<number>();
+  for (const m of matches || []) if ((m.p1 === playerId || m.p2 === playerId) && m.winner && countsAsPlayed(m)) years.add(yearOf(m.date));
+  for (const r of doublesHistory(doubles || [], { deltas: [] } as any, playerId)) years.add(yearOf(r.match.playedAt));
+  return Array.from(years).filter((y) => y <= upTo).sort((a, b) => b - a);
 }
 
 /** Matches to hold a place in the club, as on the all-time Table. */
@@ -135,14 +166,15 @@ export function yearRecap(
   const mine = everMine.filter((m) => countsAsPlayed(m))
     .sort((a, b) => a.date - b.date || (a.loggedAt || 0) - (b.loggedAt || 0));
   const inYear = mine.filter((m) => yearOf(m.date) === year);
-  const singles = sideOf(inYear.map((m) => ({ date: m.date, o: outcome(m), opponents: [opp(m)] })));
+  const singles = sideOf(inYear.map((m) => ({ id: m.id, date: m.date, o: outcome(m), opponents: [opp(m)], sets: myScore(m, playerId) })));
 
   // Deltas are only for ratings, which the recap doesn't show for doubles.
   const dRows = doublesHistory(doubles || [], { deltas: [] } as any, playerId)
     .filter((r) => yearOf(r.match.playedAt) === year).reverse();
   const upper = (o: string) => o.toUpperCase() as Outcome;
   const dSide = sideOf(dRows.map((r) => ({
-    date: r.match.playedAt, o: upper(r.outcome),
+    id: r.match.id, date: r.match.playedAt, o: upper(r.outcome),
+    sets: doublesScore(r.match, r.onA),
     opponents: r.opponents.filter((id): id is string => !!id && !!byId[id]),
   })));
   const partners = tally(dRows.filter((r) => r.partner && byId[r.partner]).map((r) => ({ id: r.partner as string, o: upper(r.outcome) })));
@@ -150,7 +182,7 @@ export function yearRecap(
 
   if (!singles && !doublesSide) return null;
 
-  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], place: null, ratingChange: null };
+  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], place: null, ratingChange: null, rating: null };
   if (!singles) return out;
 
   const last = mine.filter((m) => yearOf(m.date) === year - 1);
@@ -187,6 +219,7 @@ export function yearRecap(
   if (st.status[playerId] === "placed") out.place = { place: st.place[playerId], of: st.of };
   const from = st.table.before[inYear[0].id]?.[playerId];
   const to = st.table.after[inYear[inYear.length - 1].id]?.[playerId];
+  if (to && to.rd <= GLICKO_PROVISIONAL_RD) out.rating = Math.round(to.rating);
   if (from && to && from.rd <= GLICKO_PROVISIONAL_RD && to.rd <= GLICKO_PROVISIONAL_RD) {
     out.ratingChange = Math.round(to.rating) - Math.round(from.rating);
   }

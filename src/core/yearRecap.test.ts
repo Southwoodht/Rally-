@@ -1,5 +1,5 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
-import { recapWindow, yearRecap } from "./yearRecap";
+import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
 function ok(cond: boolean, what: string) { checks++; if (!cond) { failures++; console.error(`  FAIL ${what}`); } }
@@ -67,6 +67,20 @@ ok(r3.singles!.played === 6 && r3.doubles!.played === 2 && r3.doubles!.w === 1, 
 ok(r3.doubles!.partner?.id === "hugh" && r3.doubles!.partner.w === 1, "partner most played with");
 ok(yearRecap("hugh", 2025, players, matches, dbl, now)?.singles === null, "a doubles-only year still has a recap");
 ok(yearRecap("hugh", 2024, players, matches, dbl, now) === null, "no games, no recap");
+
+// A card for each year, and the scores inside them the right way round.
+ok(recapYears("sam", matches, dbl, 2026).join() === "2026,2025", "2018 was only a legacy result, so no card");
+ok(recapYears("sam", later, dbl, 2026)[0] === 2026, "a January game doesn't start next year's card early");
+const scored = [
+  { ...M("zaach", "sam", "p2", "2025-03-01"), score: "0-6, 6-4, 4-6" },
+  { ...M("sam", "zaach", "p2", "2025-04-01"), score: "6-4" },     // old free text, winner's games first
+  { ...M("sam", "zaach", "p1", "2025-05-01"), score: "6-6" },     // contradicts its result
+];
+const sc = yearRecap("sam", 2025, players, scored, [], now)!.singles!.scores!;
+ok(sc.scored === 2 && sc.setsWon === 2 && sc.setsLost === 2 && sc.bagelsWon === 1 && sc.decidersWon === 1, "my games first, whichever side I was");
+ok(sc.gamesWon === 20 && sc.gamesLost === 16, "games 20-16");
+const dsc = yearRecap("hugh", 2026, players, [], [{ ...dbl[1], sets: [{ a: 6, b: 0 }, { a: 7, b: 6 }] }], now)!.doubles!.scores!;
+ok(dsc.bagelsLost === 1 && dsc.tiebreaksLost === 1 && dsc.gamesWon === 6, "doubles read from team B's side");
 
 console.log(`yearRecap: ${checks - failures}/${checks} passed`);
 if (failures) process.exit(1);

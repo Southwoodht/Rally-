@@ -1538,6 +1538,17 @@ either end is over 130. `myRecap` in RallyApp sits ABOVE the early returns
 because it is a hook. The bell carries "Your 2026 year recap is ready"
 (`recap` prop, action "recap", badge until looked at) and opens the same
 screen; in-app only, no push or email.
+**Scores and a card for each year (2026-12-30, on branch
+`claude/brave-meitner-9tpycz`, no SQL).** Sam: "inside scores added as in 6-0
+ones" and "a card for each year and you can compare them". `core/yearScores.ts`
+(tested) adds up sets, games, 6-0s, 7-6s, last sets, biggest win and closest
+match: a set is a finished tennis set only (8-0 is games, not a 6-0), a last
+"set" to 10+ is a match tie-break (a set, its points not games), and the
+screen says how many matches had a score. Year pills (`recapYears`: every
+year with a counted game; legacy-only years get none) switch the card, and
+"2026 v 2025" sets it beside any other year. Years are counted when opened
+(~75ms each at 600 matches), once. All still reached only through the recap,
+so only 25 December to 31 January.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

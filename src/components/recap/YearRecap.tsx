@@ -10,11 +10,12 @@ import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
 import { FormDots, SurfaceCard } from "@/components/ui/Surfaces";
 import { levelNow } from "@/core/levels";
 import type { H2HRecord } from "@/core/rivals";
-import type { YearRecap as Recap } from "@/core/yearRecap";
+import type { YearRecap as Recap, YearSide } from "@/core/yearRecap";
+import { shareOf, type ScorePick, type YearScores } from "@/core/yearScores";
 import { formatMatchDate, fullNameOf, ordinal } from "@/lib/format";
 import { shareProfileCard } from "@/lib/shareCard";
 import {
-  FEED_LIME, FEED_LIME_INK, FEED_LOST, FEED_TEXT_HI, FEED_TEXT_MID, LINE, body, display, tabular, tight,
+  FEED_CARD, FEED_HERO, FEED_LIME, FEED_LIME_INK, FEED_ON_HERO, FEED_LOST, FEED_TEXT_HI, FEED_TEXT_MID, FORM_WIN, LINE, body, display, tabular, tight,
 } from "@/lib/theme";
 
 // Your year on one card (Sam, 2026-12-30). core/yearRecap.ts does all the
@@ -27,6 +28,72 @@ const count = (r: H2HRecord) => r.w + r.d + r.l;
 const matchesWord = (n: number) => n + (n === 1 ? " match" : " matches");
 
 interface Fact { label: string; value: string; sub?: string }
+
+/** "Charlie Henry ×2, Freddie C": who, and how often when it's more than once. */
+function namesWithCounts(ids: string[], nameOf: (id: string) => string): string {
+  const by = new Map<string, number>();
+  ids.forEach((id) => by.set(id, (by.get(id) || 0) + 1));
+  const all = Array.from(by).sort((a, b) => b[1] - a[1]);
+  const shown = all.slice(0, 3).map(([id, n]) => nameOf(id) + (n > 1 ? ` ×${n}` : ""));
+  return shown.join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : "");
+}
+
+/** The scores added up. `short` is the shared picture: no names, no dates. */
+function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short = false): Fact[] {
+  if (!s) return [];
+  const out: Fact[] = [];
+  const v = (w: number, l: number) => `${w} won, ${l} lost`;
+  const pct = (w: number, l: number) => `${shareOf(w, l)}% won`;
+  if (s.setsWon + s.setsLost) out.push({ label: "Sets", value: v(s.setsWon, s.setsLost), sub: pct(s.setsWon, s.setsLost) });
+  if (s.gamesWon + s.gamesLost) out.push({ label: "Games", value: v(s.gamesWon, s.gamesLost), sub: pct(s.gamesWon, s.gamesLost) });
+  if (short) {
+    if (s.bagelsWon) out.push({ label: "6–0 sets won", value: String(s.bagelsWon) });
+    return out;
+  }
+  if (s.bagelsWon) out.push({ label: "6–0 sets won", value: String(s.bagelsWon), sub: "v " + namesWithCounts(s.bagelled, nameOf) });
+  if (s.bagelsLost) out.push({ label: "6–0 sets lost", value: String(s.bagelsLost), sub: "v " + namesWithCounts(s.bagelledBy, nameOf) });
+  if (s.tiebreaksWon + s.tiebreaksLost) out.push({ label: "7–6 sets", value: v(s.tiebreaksWon, s.tiebreaksLost) });
+  if (s.decidersWon + s.decidersLost) out.push({ label: "Went to a last set", value: v(s.decidersWon, s.decidersLost) });
+  const pick = (label: string, p: ScorePick | null) => {
+    if (!p) return;
+    const word = p.o === "W" ? "Won" : p.o === "L" ? "Lost" : "Drew";
+    out.push({ label, value: p.score.replace(/-/g, "–"), sub: `${word} v ${p.opponents.map(nameOf).join(" and ") || "someone"} · ${formatMatchDate(p.date).replace(/ /g, "\u00a0")}` });
+  };
+  pick("Biggest win", s.biggestWin);
+  if (s.closest && s.closest.matchId !== s.biggestWin?.matchId) pick("Closest match", s.closest);
+  return out;
+}
+
+interface VsRow { label: string; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
+
+/** One year beside another. A dash is a number that year doesn't have, and
+ *  is never beaten by one that does. */
+function versus(a: Recap, b: Recap, sport: "singles" | "doubles"): VsRow[] {
+  const A = sport === "singles" ? a.singles : a.doubles, B = sport === "singles" ? b.singles : b.doubles;
+  if (!A || !B) return [];
+  const rows: VsRow[] = [];
+  const add = (label: string, x: number | null, y: number | null, show: (n: number) => string = String, judge: "high" | "low" | null = "high") => {
+    if (x == null && y == null) return;
+    const better = x == null || y == null || x === y || !judge ? null : (x > y) === (judge === "high") ? "a" : "b";
+    rows.push({ label, a: x == null ? "–" : show(x), b: y == null ? "–" : show(y), better });
+  };
+  const pc = (n: number) => n + "%";
+  const s = (side: YearSide, w: "sets" | "games") => side.scores ? shareOf(side.scores[w === "sets" ? "setsWon" : "gamesWon"], side.scores[w === "sets" ? "setsLost" : "gamesLost"]) : null;
+  add("Played", A.played, B.played, String, null);
+  rows.push({ label: "Record", a: rec(A), b: rec(B), better: null });
+  add("Matches won", A.winRate, B.winRate, pc);
+  add("Unbeaten", A.unbeatenRate, B.unbeatenRate, pc);
+  add("Sets won", s(A, "sets"), s(B, "sets"), pc);
+  add("Games won", s(A, "games"), s(B, "games"), pc);
+  if (A.scores?.bagelsWon || B.scores?.bagelsWon) add("6–0 sets won", A.scores?.bagelsWon ?? null, B.scores?.bagelsWon ?? null);
+  add("Best run of wins", A.bestRun, B.bestRun);
+  rows.push({ label: "Ahead–behind", a: `${A.ahead.length}–${A.behind.length}`, b: `${B.ahead.length}–${B.behind.length}`, better: null });
+  if (sport === "singles") {
+    add("Club place", a.place?.place ?? null, b.place?.place ?? null, ordinal, "low");
+    add("Rating at the end", a.rating, b.rating);
+  }
+  return rows;
+}
 
 function factsFor(r: Recap, sport: "singles" | "doubles", nameOf: (id: string) => string): Fact[] {
   const side = sport === "singles" ? r.singles : r.doubles;
@@ -47,11 +114,15 @@ function factsFor(r: Recap, sport: "singles" | "doubles", nameOf: (id: string) =
   if (side.bestRun >= 2) out.push({ label: "Best run", value: side.bestRun + " wins in a row" });
   if (side.busiestMonth && side.busiestMonth.played >= 2) out.push({ label: "Busiest month", value: MONTHS[side.busiestMonth.month], sub: matchesWord(side.busiestMonth.played) });
   if (sport === "singles") {
-    if (r.before) out.push({ label: `Next to ${r.year - 1}`, value: `${matchesWord(side.played)}, was ${r.before.played}`, sub: `Won ${side.winRate}%, was ${r.before.winRate}%` });
     if (r.doubles) out.push({ label: "Doubles", value: matchesWord(r.doubles.played), sub: rec(r.doubles) });
   }
   return out;
 }
+
+/** Last year in a line, for the picture; the screen has a whole table. */
+const beforeFact = (r: Recap, sport: "singles" | "doubles"): Fact[] =>
+  sport === "singles" && r.before && r.singles
+    ? [{ label: `Next to ${r.year - 1}`, value: `${matchesWord(r.singles.played)}, was ${r.before.played}`, sub: `Won ${r.singles.winRate}%, was ${r.before.winRate}%` }] : [];
 
 const signed = (n: number) => (n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "0");
 
@@ -81,23 +152,61 @@ export function YearRecapCard({ recap, open, onOpen }: { recap: Recap; open: boo
   );
 }
 
-export function YearRecap({ recap, open, me, players, clubName, onBack }: {
-  recap: Recap; open: boolean; me: any; players: any[]; clubName: string; onBack: () => void;
+/** A row of years to pick from; scrolls sideways when a career is long. */
+function YearPills({ years, on, onPick, label }: { years: number[]; on: number | null; onPick: (y: number) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} style={{ display: "flex", gap: 8, overflowX: "auto", margin: "0 -16px 14px", padding: "0 16px", scrollbarWidth: "none" }}>
+      {years.map((y) => (
+        <button key={y} type="button" aria-pressed={y === on} onClick={() => onPick(y)}
+          style={{ ...tabular, flexShrink: 0, height: 36, padding: "0 16px", borderRadius: 18, border: "1.5px solid " + (y === on ? FEED_TEXT_HI : "transparent"), cursor: "pointer", background: y === on ? FEED_HERO : FEED_CARD, color: y === on ? FEED_ON_HERO : FEED_TEXT_MID, fontFamily: body, fontWeight: 600, fontSize: 15 }}>
+          {y}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function YearRecap({ thisYear, years, sportYears, load: count, open: running, me, players, clubName, onBack }: {
+  /** The year the recap opens on, and every year with a card, newest first. */
+  thisYear: number; years: number[];
+  /** The years with any singles, and with any doubles: what there is to compare. */
+  sportYears: { singles: number[]; doubles: number[] };
+  /** Counts one year; only the years on screen are ever counted. */
+  load: (year: number) => Recap | null;
+  /** `thisYear` isn't over, so games are still joining it. */
+  open: boolean; me: any; players: any[]; clubName: string; onBack: () => void;
 }) {
-  const [sport, setSport] = useState<"singles" | "doubles">(recap.singles ? "singles" : "doubles");
+  const [year, setYear] = useState(thisYear);
+  const [against, setAgainst] = useState<number | null>(null);
+  const [wanted, setSport] = useState<"singles" | "doubles">("singles");
+  // Each year is counted once, until the matches change.
+  const load = useMemo(() => {
+    const seen = new Map<number, Recap | null>();
+    return (y: number) => { if (!seen.has(y)) seen.set(y, count(y)); return seen.get(y) || null; };
+  }, [count]);
+  const recap = useMemo(() => load(year), [load, year]);
+  // Whatever they picked, when this year has it; the other one when not.
+  const sport: "singles" | "doubles" = recap?.[wanted] ? wanted : recap?.singles ? "singles" : "doubles";
+  const others = sportYears[sport].filter((y) => y !== year);
+  // Next to the year before unless they choose another.
+  const vs = against != null && others.includes(against) ? against : others.find((y) => y < year) ?? others[others.length - 1] ?? null;
+  const other = useMemo(() => (vs == null ? null : load(vs)), [load, vs]);
   const [sheet, setSheet] = useState<H2HGroup | null>(null);
   const [allAhead, setAllAhead] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const byId = useMemo(() => Object.fromEntries((players || []).map((p: any) => [p.id, p])), [players]);
-  const side = (sport === "singles" ? recap.singles : recap.doubles) || recap.singles || recap.doubles;
-  if (!side) return null;
+  const side = recap && recap[sport];
+  if (!recap || !side) return null;
+  const open = running && year === thisYear;
 
   const nameOf = (id: string) => fullNameOf(byId[id]);
   const people = (list: H2HRecord[]): OpponentRecord[] =>
     list.map((r) => ({ player: byId[r.id], w: r.w, d: r.d, l: r.l, levelLabel: levelNow(byId[r.id])?.cat || undefined }));
   const lead = people(side.ahead), level = people(side.level), behind = people(side.behind);
   const facts = factsFor(recap, sport, nameOf);
+  const scores = scoreFacts(side.scores, nameOf);
+  const vsRows = other ? versus(recap, other, sport) : [];
   const rankings = sport === "singles" ? [
     ...(recap.place ? [{ label: clubName, value: ordinal(recap.place.place) + " of " + recap.place.of }] : []),
     ...(recap.ratingChange != null ? [{ label: "rating this year", value: signed(recap.ratingChange) }] : []),
@@ -110,7 +219,7 @@ export function YearRecap({ recap, open, me, players, clubName, onBack }: {
       const h2h = (l: OpponentRecord[]) => l.map((o) => ({ name: fullNameOf(o.player), w: o.w, d: o.d, l: o.l }));
       const r = await shareProfileCard({
         name: fullNameOf(me), photo: me?.avatarUrl || null, club: clubName,
-        year: { year: recap.year, sport, facts },
+        year: { year: recap.year, sport, facts: [...scoreFacts(side.scores, nameOf, true), ...facts, ...beforeFact(recap, sport)] },
         record: side, winRate: side.winRate, unbeatenRate: side.unbeatenRate,
         rankings, form: side.form, beats: h2h(lead), losesTo: h2h(behind),
         trophies: [], achievements: { done: [], total: 0 },
@@ -144,9 +253,27 @@ export function YearRecap({ recap, open, me, players, clubName, onBack }: {
   const rule: React.CSSProperties = { borderTop: "1px solid " + LINE, marginTop: 16, paddingTop: 16 };
   const tiles = [small(String(side.played), "played"), small(side.winRate + "%", "won"), small(side.unbeatenRate + "%", "unbeaten")];
 
+  const factCard = (title: string, list: Fact[]) => (
+    <div style={{ marginTop: 22 }}>
+      <GroupLabel>{title}</GroupLabel>
+      <GroupCard>
+        {list.map((f, i) => (
+          <div key={f.label} style={{ display: "flex", alignItems: "baseline", gap: 14, padding: "12px 16px", borderTop: i ? "1px solid " + LINE : "none" }}>
+            <span style={{ flexShrink: 0, maxWidth: "42%", fontFamily: body, fontWeight: 500, fontSize: 14, color: FEED_TEXT_MID }}>{f.label}</span>
+            <span style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
+              <span style={{ ...tabular, display: "block", fontFamily: body, fontWeight: 600, fontSize: 15, color: FEED_TEXT_HI }}>{f.value}</span>
+              {f.sub && <span style={{ ...tabular, display: "block", fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 1 }}>{f.sub}</span>}
+            </span>
+          </div>
+        ))}
+      </GroupCard>
+    </div>
+  );
+
   return (
     <div className="sw-overlay-inner" style={{ maxWidth: 620, margin: "0 auto", padding: "calc(env(safe-area-inset-top) + 16px) 16px 48px", boxSizing: "border-box" }}>
       <SubHeader title={"Your " + recap.year} onBack={onBack} />
+      {years.length > 1 && <YearPills years={years} on={year} onPick={(y) => { setYear(y); setAllAhead(false); setNote(""); }} label="Which year" />}
       {recap.singles && recap.doubles && <div style={{ margin: "-6px -16px 14px" }}><ModeSwitch mode={sport} onMode={setSport} /></div>}
 
       <SurfaceCard className="sw-hero" pad="20px 16px">
@@ -168,7 +295,7 @@ export function YearRecap({ recap, open, me, players, clubName, onBack }: {
           </div>
         )}
         <div style={rule}>
-          <div style={{ textAlign: "center", fontFamily: body, fontWeight: 600, fontSize: 13, color: FEED_TEXT_MID, marginBottom: 12 }}>Head to head, this year</div>
+          <div style={{ textAlign: "center", fontFamily: body, fontWeight: 600, fontSize: 13, color: FEED_TEXT_MID, marginBottom: 12 }}>Head to head in {recap.year}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr" }}>
             {person(lead.length, "ahead", FEED_LIME)}{person(level.length, "level", FEED_TEXT_HI)}{person(behind.length, "behind", FEED_LOST)}
           </div>
@@ -186,22 +313,36 @@ export function YearRecap({ recap, open, me, players, clubName, onBack }: {
       </button>
       {note && <div style={{ fontFamily: body, fontSize: 12, color: FEED_TEXT_MID, marginTop: 6, textAlign: "center" }}>{note}</div>}
 
-      {facts.length > 0 && (
+      {scores.length > 0 && factCard("The scores", scores)}
+      {scores.length > 0 && side.scores!.scored < side.played && (
+        <div style={{ ...tabular, fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, margin: "8px 16px 0" }}>
+          From the {side.scores!.scored} of {side.played} matches with a score.
+        </div>
+      )}
+
+      {vs != null && vsRows.length > 0 && (
         <div style={{ marginTop: 22 }}>
-          <GroupLabel>The year in short</GroupLabel>
+          <GroupLabel>{year} v {vs}</GroupLabel>
+          {others.length > 1 && <YearPills years={others} on={vs} onPick={setAgainst} label="Compare with" />}
           <GroupCard>
-            {facts.map((f, i) => (
-              <div key={f.label} style={{ display: "flex", alignItems: "baseline", gap: 14, padding: "12px 16px", borderTop: i ? "1px solid " + LINE : "none" }}>
-                <span style={{ flexShrink: 0, maxWidth: "42%", fontFamily: body, fontWeight: 500, fontSize: 14, color: FEED_TEXT_MID }}>{f.label}</span>
-                <span style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
-                  <span style={{ ...tabular, display: "block", fontFamily: body, fontWeight: 600, fontSize: 15, color: FEED_TEXT_HI }}>{f.value}</span>
-                  {f.sub && <span style={{ ...tabular, display: "block", fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 1 }}>{f.sub}</span>}
-                </span>
-              </div>
-            ))}
+              <table style={{ ...tabular, width: "100%", borderCollapse: "collapse", fontFamily: body, fontSize: 15 }}>
+                <thead><tr>{["", String(year), String(vs)].map((h, i) => <th key={i} style={{ padding: "12px 16px 8px", paddingLeft: i ? 0 : 16, textAlign: i ? "right" : "left", fontWeight: 700, color: FEED_TEXT_HI }}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {vsRows.map((r) => (
+                    <tr key={r.label} style={{ borderTop: "1px solid " + LINE }}>
+                      <td style={{ padding: "11px 8px 11px 16px", fontWeight: 500, fontSize: 14, color: FEED_TEXT_MID }}>{r.label}</td>
+                      {(["a", "b"] as const).map((k) => (
+                        <td key={k} style={{ padding: "11px 16px 11px 0", textAlign: "right", whiteSpace: "nowrap", fontWeight: r.better === k ? 700 : 500, color: r.better === k ? FORM_WIN : FEED_TEXT_HI }}>{r.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px", margin: "-2px -7px" }}>{r[k]}</span> : r[k]}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
           </GroupCard>
         </div>
       )}
+
+      {facts.length > 0 && factCard("The year in short", facts)}
 
       <HeadToHeadLists lead={lead} behind={behind} level={level} self showAllAhead={allAhead} onAllAhead={() => setAllAhead(true)} />
       {sheet && <HeadToHeadSheet group={sheet} lead={lead} behind={behind} level={level} self onClose={() => setSheet(null)} />}
