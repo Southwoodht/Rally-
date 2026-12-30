@@ -46,7 +46,21 @@ export function recapWindow(now: number = Date.now()): RecapWindow | null {
 
 type Outcome = "W" | "D" | "L";
 
+/** One counted match, from the player's side. */
+export interface YearMatch {
+  id: string; date: number; o: Outcome;
+  /** Whoever is known of the other side, and their own partner in doubles. */
+  opponents: string[]; partner: string | null;
+  /** The player's games first, "6-2, 6-3". Null without a usable score. */
+  score: string | null;
+  /** Singles, and only when the year's rating change is shown. */
+  ratingChange: number | null;
+}
+
 export interface YearSide {
+  /** Everything the numbers below are counted from, oldest first. */
+  matches: YearMatch[];
+  bestRunIds: string[];
   w: number; d: number; l: number; played: number;
   /** Wins over played, and wins plus draws over played, as whole percents. */
   winRate: number; unbeatenRate: number;
@@ -73,8 +87,10 @@ export interface YearRecap {
   bestWin: { matchId: string; opponentId: string; date: number } | null;
   /** People met in an earlier year and never beaten until this one. */
   firstWins: string[];
+  /** The matches those came in. */
+  firstWinIds: string[];
   /** Club place at the end of the year (today, while it is still running). */
-  place: { place: number; of: number } | null;
+  place: { place: number; of: number; table: Array<{ id: string; place: number; rating: number }> } | null;
   /** What the year did to the Table's rating. Null while the ± is too wide
    *  for the number to mean much. */
   ratingChange: number | null;
@@ -82,7 +98,7 @@ export interface YearRecap {
   rating: number | null;
 }
 
-const monthOf = (ts: number): number =>
+export const monthOf = (ts: number): number =>
   Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", month: "numeric" }).format(new Date(ts))) - 1;
 
 const total = (r: H2HRecord) => r.w + r.d + r.l;
@@ -98,20 +114,25 @@ function tally(rows: Array<{ id: string; o: Outcome }>): H2HRecord[] {
 }
 
 /** Rows oldest first. */
-function sideOf(rows: Array<{ id: string; date: number; o: Outcome; opponents: string[]; sets: SetScore[] | null }>): YearSide | null {
+function sideOf(rows: Array<{ id: string; date: number; o: Outcome; opponents: string[]; partner?: string | null; sets: SetScore[] | null }>): YearSide | null {
   const played = rows.length;
   if (!played) return null;
-  let w = 0, d = 0, l = 0, run = 0, bestRun = 0;
+  let w = 0, d = 0, l = 0, bestRun = 0;
+  let run: string[] = [], bestRunIds: string[] = [];
   const months = new Array(12).fill(0);
   for (const r of rows) {
-    if (r.o === "W") { w++; run++; bestRun = Math.max(bestRun, run); }
-    else { run = 0; if (r.o === "D") d++; else l++; }
+    if (r.o === "W") { w++; run.push(r.id); if (run.length > bestRun) { bestRun = run.length; bestRunIds = run.slice(); } }
+    else { run = []; if (r.o === "D") d++; else l++; }
     months[monthOf(r.date)]++;
   }
   const people = tally(rows.flatMap((r) => r.opponents.map((id) => ({ id, o: r.o }))));
   const top = Math.max(...months);
   return {
-    w, d, l, played, bestRun,
+    w, d, l, played, bestRun, bestRunIds,
+    matches: rows.map((r) => ({
+      id: r.id, date: r.date, o: r.o, opponents: r.opponents, partner: r.partner ?? null, ratingChange: null,
+      score: r.sets && r.sets.length ? r.sets.map((s) => `${s.a}-${s.b}`).join(", ") : null,
+    })),
     winRate: Math.round((w / played) * 100),
     unbeatenRate: Math.round(((w + d) / played) * 100),
     form: rows.slice(-5).map((r) => r.o),
@@ -174,7 +195,7 @@ export function yearRecap(
   const upper = (o: string) => o.toUpperCase() as Outcome;
   const dSide = sideOf(dRows.map((r) => ({
     id: r.match.id, date: r.match.playedAt, o: upper(r.outcome),
-    sets: doublesScore(r.match, r.onA),
+    sets: doublesScore(r.match, r.onA), partner: r.partner,
     opponents: r.opponents.filter((id): id is string => !!id && !!byId[id]),
   })));
   const partners = tally(dRows.filter((r) => r.partner && byId[r.partner]).map((r) => ({ id: r.partner as string, o: upper(r.outcome) })));
@@ -182,7 +203,7 @@ export function yearRecap(
 
   if (!singles && !doublesSide) return null;
 
-  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], place: null, ratingChange: null, rating: null };
+  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], firstWinIds: [], place: null, ratingChange: null, rating: null };
   if (!singles) return out;
 
   const last = mine.filter((m) => yearOf(m.date) === year - 1);
@@ -207,7 +228,7 @@ export function yearRecap(
   }
   for (const m of inYear) {
     const o = opp(m);
-    if (outcome(m) === "W" && met.has(o) && !beaten.has(o)) { beaten.add(o); out.firstWins.push(o); }
+    if (outcome(m) === "W" && met.has(o) && !beaten.has(o)) { beaten.add(o); out.firstWins.push(o); out.firstWinIds.push(m.id); }
   }
 
   // The Table as it stood when the year ended, or stands now.
@@ -216,12 +237,19 @@ export function yearRecap(
   const recent = new Set<string>();
   for (const m of upTo) if (countsAsPlayed(m) && m.date >= at - 365 * 86400000) { recent.add(m.p1); recent.add(m.p2); }
   const st = glickoStandings(players, upTo, { minGames: PLACE_MIN_GAMES, now: at, eligible: (id) => recent.has(id) && !byId[id]?.inactive });
-  if (st.status[playerId] === "placed") out.place = { place: st.place[playerId], of: st.of };
+  if (st.status[playerId] === "placed") out.place = {
+    place: st.place[playerId], of: st.of,
+    table: Object.keys(st.place).map((id) => ({ id, place: st.place[id], rating: Math.round(st.table.rating[id]) })).sort((a, b) => a.place - b.place),
+  };
   const from = st.table.before[inYear[0].id]?.[playerId];
   const to = st.table.after[inYear[inYear.length - 1].id]?.[playerId];
   if (to && to.rd <= GLICKO_PROVISIONAL_RD) out.rating = Math.round(to.rating);
   if (from && to && from.rd <= GLICKO_PROVISIONAL_RD && to.rd <= GLICKO_PROVISIONAL_RD) {
     out.ratingChange = Math.round(to.rating) - Math.round(from.rating);
+    for (const m of singles.matches) {
+      const b = st.table.before[m.id]?.[playerId], a = st.table.after[m.id]?.[playerId];
+      if (a && b) m.ratingChange = Math.round(a.rating) - Math.round(b.rating);
+    }
   }
   return out;
 }

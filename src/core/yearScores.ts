@@ -20,7 +20,17 @@ import type { SetScore } from "./sets";
 export interface ScoredMatch { id: string; date: number; opponents: string[]; o: "W" | "D" | "L"; sets: SetScore[] | null }
 export interface ScorePick { matchId: string; opponents: string[]; date: number; score: string; o: "W" | "D" | "L" }
 
+/** One match's share of the totals below. */
+export interface MatchScore {
+  setsWon: number; setsLost: number; gamesWon: number; gamesLost: number;
+  bagelsWon: number; bagelsLost: number; tiebreaksWon: number; tiebreaksLost: number;
+  /** How the last set went, when it was one that settled the match. */
+  decider: "W" | "L" | null;
+}
+
 export interface YearScores {
+  /** Each scored match by id: what the totals are the sum of. */
+  by: Record<string, MatchScore>;
   /** Matches with a score that could be used. */
   scored: number;
   setsWon: number; setsLost: number;
@@ -48,6 +58,7 @@ const MIN_GAMES = 6;
 /** Rows in any order; a tie on biggest or closest goes to the newer one. */
 export function yearScores(rows: ScoredMatch[]): YearScores | null {
   const t: YearScores = {
+    by: {},
     scored: 0, setsWon: 0, setsLost: 0, gamesWon: 0, gamesLost: 0, bagelsWon: 0, bagelsLost: 0, bagelled: [], bagelledBy: [],
     tiebreaksWon: 0, tiebreaksLost: 0, decidersWon: 0, decidersLost: 0, biggestWin: null, closest: null,
   };
@@ -59,6 +70,7 @@ export function yearScores(rows: ScoredMatch[]): YearScores | null {
     t.scored++;
     const final = sets[sets.length - 1];
     const matchTiebreak = sets.length > 1 && Math.max(final.a, final.b) >= 10 && sets.slice(0, -1).every(isSet);
+    const was = { ...t };
     let mine = 0, theirs = 0, won = 0, lost = 0;
     for (const s of sets) {
       const tb = matchTiebreak && s === final;
@@ -76,6 +88,12 @@ export function yearScores(rows: ScoredMatch[]): YearScores | null {
     t.gamesWon += mine; t.gamesLost += theirs; t.setsWon += won; t.setsLost += lost;
     // 2-1 or 3-2 in sets, with every one of them finished.
     if (won + lost === sets.length && won + lost >= 3 && Math.abs(won - lost) === 1) { if (won > lost) t.decidersWon++; else t.decidersLost++; }
+    t.by[m.id] = {
+      setsWon: won, setsLost: lost, gamesWon: mine, gamesLost: theirs,
+      bagelsWon: t.bagelsWon - was.bagelsWon, bagelsLost: t.bagelsLost - was.bagelsLost,
+      tiebreaksWon: t.tiebreaksWon - was.tiebreaksWon, tiebreaksLost: t.tiebreaksLost - was.tiebreaksLost,
+      decider: t.decidersWon > was.decidersWon ? "W" : t.decidersLost > was.decidersLost ? "L" : null,
+    };
     if (mine + theirs < MIN_GAMES) continue;
     const pick: ScorePick = { matchId: m.id, opponents: m.opponents, date: m.date, o: m.o, score: sets.map((s) => `${s.a}-${s.b}`).join(", ") };
     const gap = mine - theirs;

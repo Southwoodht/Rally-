@@ -174,20 +174,30 @@ export function HeadToHeadSheet({ group, lead, behind, level, self, onClose, onO
       ? `${n === 1 ? "The player" : "Players"} with a winning record against ${self ? "you" : "them"}${self ? " — your targets" : ""}`
       : `Honours even, so far`;
   return (
+    <ListSheet title={title} sub={sub} colour={group === "behind" ? FEED_LOST : undefined} onClose={onClose}>
+      <GroupCard>
+        {items.map((r, i) => <Row key={r.player?.id || i} r={r} first={i === 0} note={notes?.[r.player?.id]} onOpen={onOpen ? (id) => { onClose(); onOpen(id); } : undefined} />)}
+      </GroupCard>
+    </ListSheet>
+  );
+}
+
+/** The sheet itself: a title, a line under it and Done, over a list. Shared
+ *  with the year cards, whose every number opens one. */
+export function ListSheet({ title, sub, colour, onClose, children }: {
+  title: string; sub?: string; colour?: string; onClose: () => void; children: React.ReactNode;
+}) {
+  return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: FEED_OVERLAY, display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 125 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: PANEL, width: "100%", maxWidth: 620, maxHeight: "85vh", overflowY: "auto", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: "18px 16px 34px", boxSizing: "border-box" }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: display, fontWeight: 700, fontSize: 24, color: group === "behind" ? FEED_LOST : FEED_TEXT_HI }}>{title}</div>
-            <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 2 }}>{sub}</div>
+            <div style={{ fontFamily: display, fontWeight: 700, fontSize: 24, color: colour || FEED_TEXT_HI }}>{title}</div>
+            {sub && <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 2 }}>{sub}</div>}
           </div>
           <button onClick={onClose} style={{ background: FEED_RAISED, border: "none", borderRadius: 999, padding: "8px 14px", fontFamily: body, fontWeight: 600, fontSize: 14, color: FEED_TEXT_HI, cursor: "pointer", flexShrink: 0 }}>Done</button>
         </div>
-        <div style={{ marginTop: 14 }}>
-          <GroupCard>
-            {items.map((r, i) => <Row key={r.player?.id || i} r={r} first={i === 0} note={notes?.[r.player?.id]} onOpen={onOpen ? (id) => { onClose(); onOpen(id); } : undefined} />)}
-          </GroupCard>
-        </div>
+        <div style={{ marginTop: 14 }}>{children}</div>
       </div>
     </div>
   );

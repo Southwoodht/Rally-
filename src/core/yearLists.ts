@@ -1,0 +1,99 @@
+import type { H2HRecord } from "./rivals";
+import { monthOf, type YearMatch, type YearRecap, type YearSide } from "./yearRecap";
+import type { MatchScore } from "./yearScores";
+
+/**
+ * What is behind each number on a year card (Sam, 2026-12-30: "if I click it
+ * it shows who and when"). Every list is cut from the very matches the number
+ * was counted from, so a "16" always opens sixteen rows (tested).
+ */
+export type YearList =
+  | "played" | "won" | "drawn" | "lost" | "winRate" | "unbeaten" | "form" | "run" | "month"
+  | "sets" | "games" | "bagelsWon" | "bagelsLost" | "tiebreaks" | "deciders" | "biggest" | "closest"
+  | "bestWin" | "firstWins" | "rating" | "place" | "people"
+  | { with: string } | { partner: string };
+
+export interface ListedMatch extends YearMatch {
+  /** Beside the row instead of Won / Drew / Lost: "2–0" in sets, "+12". */
+  note?: string;
+  /** Which way the note went; the result's own way when left out. */
+  noteWay?: "W" | "D" | "L";
+}
+
+export interface YearListing {
+  title: string;
+  sub?: string;
+  /** Newest first. */
+  matches?: ListedMatch[];
+  /** The club's table as the year ended. */
+  table?: Array<{ id: string; place: number; rating: number }>;
+  people?: H2HRecord[];
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const signed = (n: number) => (n > 0 ? "+" + n : n < 0 ? "−" + Math.abs(n) : "0");
+const way = (a: number, b: number): "W" | "D" | "L" => (a > b ? "W" : a < b ? "L" : "D");
+
+/** Null when there is nothing to show, so the number isn't a button. */
+export function yearListing(r: YearRecap, sport: "singles" | "doubles", what: YearList, nameOf: (id: string) => string): YearListing | null {
+  const side: YearSide | null = sport === "singles" ? r.singles : r.doubles;
+  if (!side) return null;
+  const all = side.matches, inYear = `in ${r.year}`;
+  const made = (title: string, sub: string | undefined, list: ListedMatch[]): YearListing | null =>
+    list.length ? { title, sub, matches: list.slice().reverse() } : null;
+  const ids = (list: string[]) => all.filter((m) => list.includes(m.id));
+
+  if (typeof what === "object") {
+    const partner = "partner" in what;
+    const id = "partner" in what ? what.partner : what.with;
+    const list = all.filter((m) => (partner ? m.partner === id : m.opponents.includes(id)));
+    const n = (o: string) => list.filter((m) => m.o === o).length;
+    return made((partner ? "With " : "v ") + nameOf(id), `${plural(list.length, "match", "matches")} ${inYear} · ${n("W")}–${n("D")}–${n("L")}`, list);
+  }
+
+  /** Matches whose score has any of something, with how it went beside each. */
+  const scored = (title: string, sub: string, won: (s: MatchScore) => number, lost: (s: MatchScore) => number, show?: (w: number, l: number) => string) =>
+    made(title, sub, all.flatMap((m) => {
+      const s = side.scores?.by[m.id];
+      if (!s) return [];
+      const w = won(s), l = lost(s);
+      return w + l ? [{ ...m, note: show ? show(w, l) : `${w}–${l}`, noteWay: way(w, l) }] : [];
+    }));
+  const s = side.scores;
+  const zero = () => 0;
+  const times = (word: string) => (w: number, l: number) => (w + l > 1 ? `${word} ×${w + l}` : word);
+
+  switch (what) {
+    case "played": return made(`${side.played} played`, `Every match ${inYear}`, all);
+    case "won": return made(`${side.w} won`, `Every win ${inYear}`, all.filter((m) => m.o === "W"));
+    case "drawn": return made(`${side.d} drawn`, `Every draw ${inYear}`, all.filter((m) => m.o === "D"));
+    case "lost": return made(`${side.l} lost`, `Every loss ${inYear}`, all.filter((m) => m.o === "L"));
+    case "winRate": return made(`${side.winRate}% won`, `${side.w} of ${plural(side.played, "match", "matches")}`, all);
+    case "unbeaten": return made(`${side.unbeatenRate}% unbeaten`, `${side.w + side.d} of ${plural(side.played, "match", "matches")} won or drawn`, all.filter((m) => m.o !== "L"));
+    case "form": return made(`Last ${side.form.length}`, `The latest ${inYear}`, all.slice(-side.form.length));
+    case "run": return made(`${side.bestRun} in a row`, `The best run of wins ${inYear}`, ids(side.bestRunIds));
+    case "month": return side.busiestMonth
+      ? made(MONTHS[side.busiestMonth.month], `The busiest month: ${plural(side.busiestMonth.played, "match", "matches")}`, all.filter((m) => monthOf(m.date) === side.busiestMonth!.month)) : null;
+    case "sets": return s ? scored("Sets", `${s.setsWon} won, ${s.setsLost} lost`, (x) => x.setsWon, (x) => x.setsLost) : null;
+    case "games": return s ? scored("Games", `${s.gamesWon} won, ${s.gamesLost} lost`, (x) => x.gamesWon, (x) => x.gamesLost) : null;
+    case "bagelsWon": return s ? scored("6–0 sets won", `${s.bagelsWon} ${inYear}, and where they came`, (x) => x.bagelsWon, zero, times("6–0")) : null;
+    case "bagelsLost": return s ? scored("6–0 sets lost", `${s.bagelsLost} ${inYear}, and where they came`, zero, (x) => x.bagelsLost, times("0–6")) : null;
+    case "tiebreaks": return s ? scored("7–6 sets", `${s.tiebreaksWon} won, ${s.tiebreaksLost} lost`, (x) => x.tiebreaksWon, (x) => x.tiebreaksLost) : null;
+    case "deciders": return s ? made("Went to a last set", `${s.decidersWon} won, ${s.decidersLost} lost`,
+      all.flatMap((m) => (s.by[m.id]?.decider ? [{ ...m, note: s.by[m.id].decider === "W" ? "Won it" : "Lost it", noteWay: s.by[m.id].decider! }] : []))) : null;
+    case "biggest": return s?.biggestWin ? made("Biggest win", "The most games between them", ids([s.biggestWin.matchId])) : null;
+    case "closest": return s?.closest ? made("Closest match", "The fewest games between them", ids([s.closest.matchId])) : null;
+    case "bestWin": return sport === "singles" && r.bestWin ? made("Best win", `The strongest player beaten ${inYear}`, ids([r.bestWin.matchId])) : null;
+    case "firstWins": return sport === "singles" ? made("Beaten for the first time", "Played before, never beaten until these", ids(r.firstWinIds)) : null;
+    case "rating": return sport === "singles" && r.ratingChange != null
+      ? made(`${signed(r.ratingChange)} rating`, `What each match ${inYear} did to it`,
+        all.map((m) => ({ ...m, note: signed(m.ratingChange || 0), noteWay: way(m.ratingChange || 0, 0) }))) : null;
+    case "place": return sport === "singles" && r.place
+      ? { title: "The club's table", sub: `As it stood ${inYear}. Only players with a settled rating have a place.`, table: r.place.table } : null;
+    case "people": {
+      const people = [...side.ahead, ...side.level, ...side.behind];
+      return people.length ? { title: plural(people.length, "player") + " faced", sub: `${side.ahead.length} ahead of, ${side.level.length} level with, ${side.behind.length} behind`, people } : null;
+    }
+  }
+}

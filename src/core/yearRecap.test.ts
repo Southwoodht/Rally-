@@ -1,4 +1,5 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
+import { yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
@@ -81,6 +82,28 @@ ok(sc.scored === 2 && sc.setsWon === 2 && sc.setsLost === 2 && sc.bagelsWon === 
 ok(sc.gamesWon === 20 && sc.gamesLost === 16, "games 20-16");
 const dsc = yearRecap("hugh", 2026, players, [], [{ ...dbl[1], sets: [{ a: 6, b: 0 }, { a: 7, b: 6 }] }], now)!.doubles!.scores!;
 ok(dsc.bagelsLost === 1 && dsc.tiebreaksLost === 1 && dsc.gamesWon === 6, "doubles read from team B's side");
+
+// What opens when a number is tapped: exactly the matches it counted.
+const nm = (id: string) => id;
+const rows = (what: YearList, rr = r, sp: "singles" | "doubles" = "singles") => yearListing(rr, sp, what, nm)?.matches || [];
+ok(rows("won").length === s.w && rows("won").every((m) => m.o === "W") && rows("won")[0].date > rows("won")[1].date, "won: all of them, newest first");
+ok(rows("drawn").length === s.d && rows("lost").length === s.l && rows("played").length === s.played, "drawn, lost and played match their numbers");
+ok(rows("unbeaten").length === s.w + s.d && rows("form").length === 5 && rows("month").length === 3, "unbeaten, last five, busiest month");
+ok(rows("run").length === s.bestRun && rows("run").every((m) => m.o === "W"), "the best run lists its wins");
+ok(rows({ with: "charlie" }).length === 3 && rows("firstWins").map((m) => m.opponents[0]).join() === "zaach", "one person's matches; the first-time win");
+ok(rows("bestWin")[0]?.id === r.bestWin!.matchId, "best win opens that match");
+const r25 = yearRecap("sam", 2025, players, scored, [], now)!;
+ok(rows("sets", r25).map((m) => m.note).join() === "0–1,2–1" && rows("games", r25).length === 2 && rows("bagelsWon", r25).length === 1, "set and game lists add up to the totals");
+ok(rows("bagelsLost", r25).length === 0 && yearListing(r25, "singles", "bagelsLost", nm) === null, "nothing behind it, no list");
+ok(rows("deciders", r25)[0]?.note === "Won it" && rows("played", r25)[2].score === "6-0, 4-6, 6-4", "last set; my games first in the row");
+ok(rows({ partner: "hugh" }, r3, "doubles").length === 2 && rows("lost", r3, "doubles")[0].opponents.length === 2, "doubles: with a partner, against two");
+const busy: any[] = [];
+for (let i = 0; i < 24; i++) busy.push(M("sam", ["zaach", "charlie", "hugh"][i % 3], i % 4 ? "p1" : "p2", `2025-${String(1 + (i % 12)).padStart(2, "0")}-1${i % 9}`));
+for (let i = 0; i < 9; i++) busy.push(M("sam", ["zaach", "charlie", "hugh"][i % 3], i % 3 ? "p1" : "draw", `2026-0${1 + i}-10`));
+const rb = yearRecap("sam", 2026, players, busy, [], now)!;
+ok(rb.ratingChange != null && rb.singles!.matches.reduce((t, m) => t + (m.ratingChange || 0), 0) === rb.ratingChange, "each match's rating change adds up to the year's");
+const club = yearListing(rb, "singles", "place", nm)?.table || [];
+ok(club.length === rb.place!.of && club.find((x) => x.id === "sam")?.place === rb.place!.place, "the table behind the place holds the place");
 
 console.log(`yearRecap: ${checks - failures}/${checks} passed`);
 if (failures) process.exit(1);

@@ -17,6 +17,7 @@
     "src/core/yearScores.ts",
     "src/core/yearScores.test.ts",
     "src/core/yearRecap.ts",
+    "src/core/yearLists.ts",
     "src/core/yearRecap.test.ts",
     "src/core/rivals.test.ts",
     "src/core/nameFilter.test.ts",

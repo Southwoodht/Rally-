@@ -1557,6 +1557,15 @@ one full screen, shared with Home and the bell; the tag draws it on
 document.body at zIndex 121 so it covers a profile that is a tab, a modal or
 the panel beside the Table. Only the list of years is worked out before the
 tap. `self` changes the words ("Zaach's 2026", "Share their 2026").
+**Tap any number on a year card (2026-12-30, on branch
+`claude/brave-meitner-9tpycz`, no SQL).** Sam: "16 won, if I click it, it
+shows who and when". `core/yearLists.ts` (tested) turns each number into the
+matches it was counted from (`YearSide.matches`, `YearScores.by`), so a 16
+always opens sixteen rows; `YearListSheet` draws them. Every number, form
+dot, fact row and both columns of year v year; a person opens that year's
+matches with them, the club place opens the table as it stood. A new number
+on the card needs a `YearList` to go with it. `ListSheet` in
+HeadToHeadRecord.tsx is the shared sheet.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.
