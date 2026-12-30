@@ -1536,7 +1536,9 @@ January results never move its place or rating. A card on Home
 lib/shareCard.ts with `year` set. One club at a time, singles and doubles on
 a switch and never added together. Rating change is hidden while the ± at
 either end is over 130. `myRecap` in RallyApp sits ABOVE the early returns
-because it is a hook.
+because it is a hook. The bell carries "Your 2026 year recap is ready"
+(`recap` prop, action "recap", badge until looked at) and opens the same
+screen; in-app only, no push or email.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

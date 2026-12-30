@@ -15,7 +15,7 @@ export interface Notification {
   date: number;
   // Anything that isn't "none" is something waiting on you, and that's what
   // the bell's count means. "none" is news you can read or ignore.
-  action: "confirm" | "edit" | "none" | "friend" | "review";
+  action: "confirm" | "edit" | "none" | "friend" | "review" | "recap";
   matchId?: string;
 }
 

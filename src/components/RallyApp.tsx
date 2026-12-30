@@ -1381,6 +1381,11 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
       : null,
     [recapOn?.year, recapMe, personal, players, matches, doublesEnabled, doubles.matches], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const recapSide = myRecap && (myRecap.singles || myRecap.doubles);
+  const recapNote = myRecap && recapSide ? {
+    year: myRecap.year,
+    text: `Your ${myRecap.year} year recap is ready: ${recapSide.played} ${recapSide.played === 1 ? "match" : "matches"}${myRecap.singles ? "" : " of doubles"}, ${recapSide.winRate}% won`,
+  } : null;
   if (friendlyUnavailable) return (
     <div style={{ ...wrap, minHeight: "100vh", padding: "24px 18px 24px" }}>
       <div style={{ maxWidth: 520, margin: "0 auto" }}>
@@ -2124,7 +2129,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
                   <MessageRobins count={unreadMsgs} />
                 </button>
                 <div style={{ background: FEED_RAISED, borderRadius: 999, width: 38, height: 38, display: "grid", placeItems: "center", flexShrink: 0 }}>
-                  <NotificationBell meId={meId} leagueId={leagueId} organiser={!!canManageMatches} players={players} matches={matches} posts={posts} nameOf={nameOf} onOpenMatch={setMatchDetailId} onGoFriends={() => setTab("friends")} onGoAdmin={() => setTab("clubadmin")} />
+                  <NotificationBell meId={meId} leagueId={leagueId} organiser={!!canManageMatches} players={players} matches={matches} posts={posts} nameOf={nameOf} onOpenMatch={setMatchDetailId} onGoFriends={() => setTab("friends")} onGoAdmin={() => setTab("clubadmin")} recap={recapNote} onOpenRecap={() => setRecapOpen(true)} />
                 </div>
                 {(
                   <button onClick={() => setMenuOpen(true)} aria-label="Menu" style={{ background: PANEL, border: "none", borderRadius: 999, width: 36, height: 36, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3.5, flexShrink: 0 }}>

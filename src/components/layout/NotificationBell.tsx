@@ -15,7 +15,7 @@ import { FEED_OVERLAY, BALL, CHALK, CLAY, COURT, LINE, MUTED, PANEL2, body } fro
 const RECENT_WINDOW_MS = 7 * 86400000;
 const SEEN_KEY = "notifs_seen";
 
-export function NotificationBell({ meId, leagueId, players, matches, posts, nameOf, onOpenMatch, onGoAdmin, onGoFriends, organiser }: any) {
+export function NotificationBell({ meId, leagueId, players, matches, posts, nameOf, onOpenMatch, onGoAdmin, onGoFriends, organiser, recap, onOpenRecap }: any) {
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<Notification[]>([]);
   // Which notifications have been looked at. Notifications are computed from
@@ -95,7 +95,14 @@ export function NotificationBell({ meId, leagueId, players, matches, posts, name
 
   useEffect(() => { if (open) loadRemote(); /* eslint-disable-next-line */ }, [open]);
 
-  const all = useMemo(() => [...local, ...remote].sort((a, b) => b.date - a.date), [local, remote]);
+  // Your year recap is ready (core/yearRecap.ts): one row, dated Christmas
+  // Day, for as long as the recap is on show. It has an action, so it counts
+  // on the badge until you have looked, then never again.
+  const recapYear = recap?.year, recapText = recap?.text;
+  const all = useMemo(() => [
+    ...local, ...remote,
+    ...(recapYear ? [{ id: "recap_" + recapYear, icon: "📅", text: recapText, date: Date.UTC(recapYear, 11, 25), action: "recap" as const } as Notification] : []),
+  ].sort((a, b) => b.date - a.date), [local, remote, recapYear, recapText]);
   // Anything waiting on you that you haven't looked at yet. This used to
   // match remote rows on the words "needs review" in their text, so a friend
   // request or a pending delete could never have reached the badge however
@@ -144,11 +151,12 @@ export function NotificationBell({ meId, leagueId, players, matches, posts, name
                 key={n.id}
                 onClick={() => {
                   if (n.matchId && onOpenMatch) { onOpenMatch(n.matchId); setOpen(false); return; }
+                  if (n.action === "recap" && onOpenRecap) { onOpenRecap(); setOpen(false); return; }
                   if (n.action === "friend" && onGoFriends) { onGoFriends(); setOpen(false); return; }
                   if (n.action === "review" && onGoAdmin) { onGoAdmin(); setOpen(false); }
                 }}
-                disabled={!(n.matchId || (n.action === "friend" && onGoFriends) || (n.action === "review" && onGoAdmin))}
-                style={{ display: "flex", gap: 10, width: "100%", background: "transparent", border: "none", borderTop: "none", padding: "11px 2px", cursor: n.matchId || n.action === "friend" || n.action === "review" ? "pointer" : "default", textAlign: "left" }}
+                disabled={!(n.matchId || (n.action === "recap" && onOpenRecap) || (n.action === "friend" && onGoFriends) || (n.action === "review" && onGoAdmin))}
+                style={{ display: "flex", gap: 10, width: "100%", background: "transparent", border: "none", borderTop: "none", padding: "11px 2px", cursor: n.matchId || n.action === "recap" || n.action === "friend" || n.action === "review" ? "pointer" : "default", textAlign: "left" }}
               >
                 <Glyph name={n.icon} size={16} />
                 <div style={{ flex: 1, minWidth: 0 }}>
