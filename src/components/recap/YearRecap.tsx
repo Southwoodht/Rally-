@@ -166,19 +166,22 @@ function YearPills({ years, on, onPick, label }: { years: number[]; on: number |
   );
 }
 
-export function YearRecap({ thisYear, years, sportYears, load: count, open: running, me, players, clubName, onBack }: {
-  /** The year the recap opens on, and every year with a card, newest first. */
-  thisYear: number; years: number[];
+export function YearRecap({ startYear, currentYear, startSport = "singles", years, sportYears, load: count, me, self, players, clubName, onBack }: {
+  /** The year it opens on, and every year with a card, newest first. */
+  startYear: number; years: number[];
+  /** Today's year: games are still joining that one. */
+  currentYear: number;
+  startSport?: "singles" | "doubles";
   /** The years with any singles, and with any doubles: what there is to compare. */
   sportYears: { singles: number[]; doubles: number[] };
   /** Counts one year; only the years on screen are ever counted. */
   load: (year: number) => Recap | null;
-  /** `thisYear` isn't over, so games are still joining it. */
-  open: boolean; me: any; players: any[]; clubName: string; onBack: () => void;
+  /** Whose years, and whether that is you. */
+  me: any; self: boolean; players: any[]; clubName: string; onBack: () => void;
 }) {
-  const [year, setYear] = useState(thisYear);
+  const [year, setYear] = useState(startYear);
   const [against, setAgainst] = useState<number | null>(null);
-  const [wanted, setSport] = useState<"singles" | "doubles">("singles");
+  const [wanted, setSport] = useState<"singles" | "doubles">(startSport);
   // Each year is counted once, until the matches change.
   const load = useMemo(() => {
     const seen = new Map<number, Recap | null>();
@@ -198,7 +201,9 @@ export function YearRecap({ thisYear, years, sportYears, load: count, open: runn
   const byId = useMemo(() => Object.fromEntries((players || []).map((p: any) => [p.id, p])), [players]);
   const side = recap && recap[sport];
   if (!recap || !side) return null;
-  const open = running && year === thisYear;
+  const open = year === currentYear;
+  // "Charlie's 2026" on somebody else's.
+  const whose = self ? "Your" : me?.name ? String(me.name).trim() + "’s" : "Their";
 
   const nameOf = (id: string) => fullNameOf(byId[id]);
   const people = (list: H2HRecord[]): OpponentRecord[] =>
@@ -219,7 +224,7 @@ export function YearRecap({ thisYear, years, sportYears, load: count, open: runn
       const h2h = (l: OpponentRecord[]) => l.map((o) => ({ name: fullNameOf(o.player), w: o.w, d: o.d, l: o.l }));
       const r = await shareProfileCard({
         name: fullNameOf(me), photo: me?.avatarUrl || null, club: clubName,
-        year: { year: recap.year, sport, facts: [...scoreFacts(side.scores, nameOf, true), ...facts, ...beforeFact(recap, sport)] },
+        year: { year: recap.year, sport, mine: self, facts: [...scoreFacts(side.scores, nameOf, true), ...facts, ...beforeFact(recap, sport)] },
         record: side, winRate: side.winRate, unbeatenRate: side.unbeatenRate,
         rankings, form: side.form, beats: h2h(lead), losesTo: h2h(behind),
         trophies: [], achievements: { done: [], total: 0 },
@@ -272,7 +277,7 @@ export function YearRecap({ thisYear, years, sportYears, load: count, open: runn
 
   return (
     <div className="sw-overlay-inner" style={{ maxWidth: 620, margin: "0 auto", padding: "calc(env(safe-area-inset-top) + 16px) 16px 48px", boxSizing: "border-box" }}>
-      <SubHeader title={"Your " + recap.year} onBack={onBack} />
+      <SubHeader title={whose + " " + recap.year} onBack={onBack} />
       {years.length > 1 && <YearPills years={years} on={year} onPick={(y) => { setYear(y); setAllAhead(false); setNote(""); }} label="Which year" />}
       {recap.singles && recap.doubles && <div style={{ margin: "-6px -16px 14px" }}><ModeSwitch mode={sport} onMode={setSport} /></div>}
 
@@ -304,12 +309,12 @@ export function YearRecap({ thisYear, years, sportYears, load: count, open: runn
 
       {open && (
         <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, textAlign: "center", marginTop: 10 }}>
-          Any match you play before New Year is added to this.
+          Any match {self ? "you play" : "they play"} before New Year is added to this.
         </div>
       )}
 
       <button onClick={share} disabled={busy} className="sw-filled" style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, background: FEED_LIME, color: FEED_LIME_INK, border: "none", borderRadius: 14, padding: 14, marginTop: 14, fontFamily: body, fontWeight: 600, fontSize: 15, cursor: "pointer", opacity: busy ? 0.55 : 1 }}>
-        <Share size={16} strokeWidth={2} />{busy ? "Making the card…" : "Share my " + recap.year}
+        <Share size={16} strokeWidth={2} />{busy ? "Making the card…" : (self ? "Share my " : "Share their ") + recap.year}
       </button>
       {note && <div style={{ fontFamily: body, fontSize: 12, color: FEED_TEXT_MID, marginTop: 6, textAlign: "center" }}>{note}</div>}
 
@@ -344,8 +349,8 @@ export function YearRecap({ thisYear, years, sportYears, load: count, open: runn
 
       {facts.length > 0 && factCard("The year in short", facts)}
 
-      <HeadToHeadLists lead={lead} behind={behind} level={level} self showAllAhead={allAhead} onAllAhead={() => setAllAhead(true)} />
-      {sheet && <HeadToHeadSheet group={sheet} lead={lead} behind={behind} level={level} self onClose={() => setSheet(null)} />}
+      <HeadToHeadLists lead={lead} behind={behind} level={level} self={self} showAllAhead={allAhead} onAllAhead={() => setAllAhead(true)} />
+      {sheet && <HeadToHeadSheet group={sheet} lead={lead} behind={behind} level={level} self={self} onClose={() => setSheet(null)} />}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { ClaimTrophyForm } from "@/components/profile/ClaimTrophyForm";
 import { RecordTrophyForm } from "@/components/profile/RecordTrophyForm";
 import { listMyAdminClubs } from "@/lib/clubs";
 import { ProfileView } from "@/components/profile/ProfileView";
+import { YearTag } from "@/components/recap/YearCards";
 import { RatingLine } from "@/components/profile/RatingLine";
 import type { Achievement, AchievementIcon } from "@/components/profile/Achievements";
 import { computeAchievements } from "@/core/achievements";
@@ -51,7 +52,7 @@ export function ProfileContainer({
   player, players, matches, elo, wdl, form, deltas, ratingBefore, meId, group, groups,
   viewer = "self", onOpen, onOpenMatch, onProposeEdit, onPickLeague,
   onFriends, onLinkedPlayer, onClaimTrophy, onAllHistory, onAllOpponents, onStyleDetails,
-  myAuthId, onMessage, onChallenge, onOpenMatches, seasonHonoursOf, onCompare,
+  myAuthId, onMessage, onChallenge, onOpenMatches, seasonHonoursOf, onCompare, doublesMatches,
   // False where the profile was reached from outside your league (search,
   // a friend's list): the database only lets an admin award inside a league
   // they are in, so the button would only ever fail there.
@@ -399,6 +400,7 @@ export function ProfileContainer({
         ],
         onChange: (v: string) => setPeriod(v === "all" ? "all" : Number(v)),
       }}
+      yearTag={pid ? <YearTag playerId={pid} players={players} matches={matches} doubles={doublesMatches} clubName={group?.name || "Club"} self={isSelf} sport="singles" /> : null}
       viewer={viewer}
       header={{
         leagueName: group?.name || "Club",

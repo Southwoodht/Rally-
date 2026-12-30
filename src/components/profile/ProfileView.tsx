@@ -34,6 +34,8 @@ export interface ProfileViewProps {
   header: ProfileHeaderProps;
   /** All time / a year / the season, matching the Table's chips. */
   period?: FilterDef;
+  /** The tag that opens their year cards. A node: it brings its own screen. */
+  yearTag?: React.ReactNode;
   record: RecordCardProps;
   /** On your own profile, the gap to the player above. On somebody else's,
    *  your head-to-head against them — the same slot answering the question
@@ -133,8 +135,9 @@ export function ProfileView(p: ProfileViewProps) {
       {!isSelf && share.note && <div style={{ fontFamily: body, fontSize: 12, color: FEED_TEXT_MID, marginTop: 8 }}>{share.note}</div>}
 
       {p.period && (
-        <div style={{ marginTop: 18 }}>
+        <div style={{ marginTop: 18, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
           <FilterChips filters={[p.period]} />
+          {p.yearTag}
         </div>
       )}
 

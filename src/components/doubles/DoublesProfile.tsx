@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { onSide } from "@/core/trophyTimeline";
 import { listApprovedTrophiesForPlayer, type Trophy } from "@/lib/trophies";
+import { YearTag } from "@/components/recap/YearCards";
 import { PartnersCard } from "@/components/doubles/PartnersCard";
 import { ordinal } from "@/lib/format";
 import { computeDoubles, DOUBLES_PROVISIONAL_GAMES, type DoublesMatch } from "@/core/doubles/elo";
@@ -43,11 +44,14 @@ interface Props {
   onOpenMatch?: (matchId: string) => void;
   /** False when reading somebody else's — the empty state speaks to them. */
   isMe?: boolean;
+  /** Their singles, for the year cards, which hold both. */
+  singlesMatches?: any[];
 }
 
+const NO_SINGLES: any[] = [];
 const pct = (n: number) => Math.round(n * 100);
 
-export function DoublesProfile({ players, matches, playerId, leagueName, onOpenProfile, onOpenMatch, isMe = true }: Props) {
+export function DoublesProfile({ players, matches, playerId, leagueName, onOpenProfile, onOpenMatch, isMe = true, singlesMatches = NO_SINGLES }: Props) {
   const stats = useMemo(() => computeDoubles(matches), [matches]);
 
   const played = stats.played[playerId] || 0;
@@ -138,6 +142,9 @@ export function DoublesProfile({ players, matches, playerId, leagueName, onOpenP
 
   return (
     <>
+      <div style={{ display: "flex", justifyContent: "flex-end", margin: "12px 16px 0" }}>
+        <YearTag playerId={playerId} players={players} matches={singlesMatches} doubles={matches} clubName={leagueName} self={isMe} sport="doubles" />
+      </div>
       <div style={{ margin: "12px 16px 0", padding: "22px 18px", borderRadius: FEED_RADIUS, background: FEED_CARD, display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-start", gap: 14 }}>
           {numeral(won, "won", FEED_LIME)}

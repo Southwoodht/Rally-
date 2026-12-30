@@ -65,6 +65,7 @@ export function ProfileModal({ beside, player, onClose, profileYear, doubles, sp
               <DoublesProfile
                 players={shared.players}
                 matches={doubles.matches}
+                singlesMatches={shared.matches}
                 playerId={player.id}
                 leagueName={doubles.leagueName}
                 isMe={shared?.meId === player.id}

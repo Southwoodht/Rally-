@@ -1546,8 +1546,18 @@ match: a set is a finished tennis set only (8-0 is games, not a 6-0), a last
 screen says how many matches had a score. Year pills (`recapYears`: every
 year with a counted game; legacy-only years get none) switch the card, and
 "2026 v 2025" sets it beside any other year. Years are counted when opened
-(~75ms each at 600 matches), once. All still reached only through the recap,
-so only 25 December to 31 January.
+(~75ms each at 600 matches), once. The Home card and bell are 25 December
+to 31 January; the profile tag below is all year.
+**Year card tag on profiles (2026-12-30, on branch
+`claude/brave-meitner-9tpycz`, no SQL).** Sam: "like a tag on the profile you
+can open up? On everyone's". `YearTag` in `recap/YearCards.tsx` ("2026 year
+card ›") sits beside the All time chip on every profile, singles and doubles,
+own and others', public ones too when the club snapshot loads. It names their
+latest year with a counted game and is absent without one. `YearCards` is the
+one full screen, shared with Home and the bell; the tag draws it on
+document.body at zIndex 121 so it covers a profile that is a tab, a modal or
+the panel beside the Table. Only the list of years is worked out before the
+tap. `self` changes the words ("Zaach's 2026", "Share their 2026").
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

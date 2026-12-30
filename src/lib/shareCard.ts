@@ -31,7 +31,7 @@ export interface ShareCardData {
   achievements: { done: string[]; total: number };
   /** The year recap (components/recap/YearRecap.tsx): the same card, headed
    *  with the year, with the year's facts where the achievements go. */
-  year?: { year: number; sport: "singles" | "doubles"; facts: Array<{ label: string; value: string; sub?: string }> };
+  year?: { year: number; sport: "singles" | "doubles"; /** Yours, so it can say "My". */ mine: boolean; facts: Array<{ label: string; value: string; sub?: string }> };
 }
 
 export interface H2H { name: string; w: number; d: number; l: number; /** legacy results, beside the record */ legacy?: number }
@@ -138,7 +138,7 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   c.fillText(fit(c, d.name, W - 120 - 350), 350, 270);
   if (d.year) {
     c.fillStyle = BRASS; c.font = `700 40px ${display}`;
-    c.fillText(d.year.sport === "doubles" ? `My ${d.year.year} in doubles` : `My ${d.year.year}`, 350, 322);
+    c.fillText(`${d.year.mine ? "My " : ""}${d.year.year}${d.year.sport === "doubles" ? " in doubles" : d.year.mine ? "" : " in singles"}`, 350, 322);
   } else if (d.level) { c.fillStyle = MID; c.font = `600 30px ${body}`; c.fillText(fit(c, d.level, W - 120 - 350), 350, 320); }
   if (d.form.length) {
     const dots = d.form.slice(-5), size = 22, gap = 12;

@@ -109,8 +109,9 @@ const DEV_LEAGUE_ID = "g_debug";
 const DEV_SEED_KEY = "g_main";
 import { LoadingScreen, splashHasLifted } from "@/components/ui/LoadingScreen";
 import { WhatsNew } from "@/components/home/WhatsNew";
-import { YearRecap, YearRecapCard } from "@/components/recap/YearRecap";
-import { recapWindow, recapYears, yearRecap } from "@/core/yearRecap";
+import { YearCards } from "@/components/recap/YearCards";
+import { YearRecapCard } from "@/components/recap/YearRecap";
+import { recapWindow, yearRecap } from "@/core/yearRecap";
 import { RELEASE } from "@/lib/whatsNew";
 import { predictProb } from "@/core/predict";
 import { AUTO_CANCEL_DAYS, DEFAULT_DURATION_MINUTES } from "@/core/booking";
@@ -1381,12 +1382,6 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
       : null,
     [recapOn?.year, recapMe, personal, players, matches, doublesEnabled, doubles.matches], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // A card for each year (Sam: "a card for each year and you can compare
-  // them"), each counted only when it is opened.
-  const recapLoad = useCallback(
-    (y: number) => y === myRecap?.year ? myRecap : recapMe ? yearRecap(recapMe, y, players, matches, doublesEnabled ? doubles.matches : []) : null,
-    [myRecap, recapMe, players, matches, doublesEnabled, doubles.matches],
-  );
   const recapSide = myRecap && (myRecap.singles || myRecap.doubles);
   const recapNote = myRecap && recapSide ? {
     year: myRecap.year,
@@ -1996,7 +1991,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
       : singlesCompetitionView(c.id, comps.pairs, fixtures, matches).results,
     minGames: SEASON_RANK_GAMES,
   }).filter((h) => h.playerId === pid);
-  const shared = { seasonHonoursOf, players, elo, wdl, form, deltas, ratingBefore, matches, nameOf, ranked, showElo: true, onOpen: openProfile, fixtures, group, groups, meId, myAuthId, onMessage: (authId: string) => { setMsgWith(authId); setProfileId(null); setTab("messages"); }, onOpenMatches: (pid: string, m: MatchesMode) => { setMatchesFor(pid); setMatchesMode(m); setProfileId(null); setTab("matches"); }, onProposeEdit: proposeEdit, onOpenMatch: setMatchDetailId, onCompare: (a: string, b: string) => { setH2hReturn({ tab, profileId }); setCompareFrom(a); setCompareWith(b); setProfileId(null); setTab("h2h"); },
+  const shared = { doublesMatches: doublesEnabled ? doubles.matches : undefined, seasonHonoursOf, players, elo, wdl, form, deltas, ratingBefore, matches, nameOf, ranked, showElo: true, onOpen: openProfile, fixtures, group, groups, meId, myAuthId, onMessage: (authId: string) => { setMsgWith(authId); setProfileId(null); setTab("messages"); }, onOpenMatches: (pid: string, m: MatchesMode) => { setMatchesFor(pid); setMatchesMode(m); setProfileId(null); setTab("matches"); }, onProposeEdit: proposeEdit, onOpenMatch: setMatchDetailId, onCompare: (a: string, b: string) => { setH2hReturn({ tab, profileId }); setCompareFrom(a); setCompareWith(b); setProfileId(null); setTab("h2h"); },
     // Challenge from a profile opens ChallengeSheet over it (When, how long,
     // Where, Send) — no trip to Fixtures (Sam, 2026-10-25).
     onChallenge: (pid: string) => setChallengeSheet(pid) };
@@ -2781,7 +2776,7 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
                 Couldn&apos;t load doubles for this league just now.
               </div>
             : meId
-              ? <DoublesProfile players={players} matches={doubles.matches} playerId={meId} leagueName={group?.name || leagueName || "Club"} onOpenProfile={openProfile} onOpenMatch={setEditDoublesId} />
+              ? <DoublesProfile players={players} matches={doubles.matches} singlesMatches={matches} playerId={meId} leagueName={group?.name || leagueName || "Club"} onOpenProfile={openProfile} onOpenMatch={setEditDoublesId} />
               : null
         )}
         {tab === "profile" && !showDoubles && <ProfileScreen players={players} meId={meId} shared={shared} onSetMe={setMe} goH2H={() => setTab("h2h")} goEdit={() => setTab("myprofile")} goFriends={() => setTab("friends")} goQuality={() => { setMatchesFor(null); setMatchesMode("quality"); setTab("matches"); }} goHistory={() => { setMatchesFor(null); setMatchesMode("history"); setTab("matches"); }} />}
@@ -2974,10 +2969,8 @@ export default function RallyApp({ leagueId, leagueName, leagueRole, leagueJoinC
           </div>
         </div>
       )}
-      {recapOpen && recapOn && myRecap && (
-        <div className="sw-overlay" style={{ position: "fixed", inset: 0, zIndex: 119, overflowY: "auto", WebkitOverflowScrolling: "touch", background: COURT }}>
-          <YearRecap thisYear={myRecap.year} years={recapYears(recapMe!, matches, doublesEnabled ? doubles.matches : [], myRecap.year)} sportYears={{ singles: recapYears(recapMe!, matches, [], myRecap.year), doubles: recapYears(recapMe!, [], doublesEnabled ? doubles.matches : [], myRecap.year) }} load={recapLoad} open={recapOn.open} me={players.find((p: any) => p.id === recapMe)} players={players} clubName={group?.name || leagueName || "Club"} onBack={() => setRecapOpen(false)} />
-        </div>
+      {recapOpen && myRecap && (
+        <YearCards playerId={recapMe!} players={players} matches={matches} doubles={doublesEnabled ? doubles.matches : undefined} clubName={group?.name || leagueName || "Club"} self startYear={myRecap.year} zIndex={119} onBack={() => setRecapOpen(false)} />
       )}
       {searchOpen && (
         <div className="sw-overlay" style={{ position: "fixed", inset: 0, zIndex: 119, overflowY: "auto", WebkitOverflowScrolling: "touch", background: COURT }}>
