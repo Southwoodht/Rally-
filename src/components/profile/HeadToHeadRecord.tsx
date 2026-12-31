@@ -160,9 +160,9 @@ const nemesisNotes = (behind: OpponentRecord[]): Record<string, string> => {
  * 3"). Same rows and order as the lists under the card; a row opens the
  * head-to-head with that player.
  */
-export function HeadToHeadSheet({ group, lead, behind, level, self, onClose, onOpen }: {
+export function HeadToHeadSheet({ group, lead, behind, level, self, onClose, onOpen, year }: {
   group: H2HGroup; lead: OpponentRecord[]; behind: OpponentRecord[]; level: OpponentRecord[]; self: boolean;
-  onClose: () => void; onOpen?: (id: string) => void;
+  onClose: () => void; onOpen?: (id: string) => void; year?: number;
 }) {
   const items = group === "ahead" ? mostPlayedOf(lead) : group === "behind" ? worstFirstOf(behind) : level;
   const notes = group === "behind" ? nemesisNotes(behind) : undefined;
@@ -172,9 +172,9 @@ export function HeadToHeadSheet({ group, lead, behind, level, self, onClose, onO
     ? `${n === 1 ? "The player" : "Players"} ${self ? "you have" : "they have"} a winning record against`
     : group === "behind"
       ? `${n === 1 ? "The player" : "Players"} with a winning record against ${self ? "you" : "them"}${self ? " — your targets" : ""}`
-      : `Honours even, so far`;
+      : year ? "Honours even" : "Honours even, so far";
   return (
-    <ListSheet title={title} sub={sub} colour={group === "behind" ? FEED_LOST : undefined} onClose={onClose}>
+    <ListSheet title={title} sub={year ? sub.replace(/( — your targets)?$/, (t) => ` in ${year}` + t) : sub} colour={group === "behind" ? FEED_LOST : undefined} onClose={onClose}>
       <GroupCard>
         {items.map((r, i) => <Row key={r.player?.id || i} r={r} first={i === 0} note={notes?.[r.player?.id]} onOpen={onOpen ? (id) => { onClose(); onOpen(id); } : undefined} />)}
       </GroupCard>
@@ -203,17 +203,20 @@ export function ListSheet({ title, sub, colour, onClose, children }: {
   );
 }
 
-export function HeadToHeadLists({ lead, behind, level, self, showAllAhead, onAllAhead, onOpen }: {
+export function HeadToHeadLists({ lead, behind, level, self, showAllAhead, onAllAhead, onOpen, year }: {
   lead: OpponentRecord[]; behind: OpponentRecord[]; level: OpponentRecord[]; self: boolean;
   showAllAhead: boolean; onAllAhead: () => void; onOpen?: (id: string) => void;
+  /** On a year card: these records are that year's alone, and say so. */
+  year?: number;
 }) {
   const worstFirst = worstFirstOf(behind);
   const notes = nemesisNotes(behind);
   const mostPlayed = mostPlayedOf(lead);
+  const when = year ? ` in ${year}` : "";
   return (
     <>
-      <List id="h2h-behind" title="Behind" hint={self ? "your targets" : undefined} items={worstFirst} notes={notes} onOpen={onOpen} />
-      <List id="h2h-ahead" title="Ahead" items={mostPlayed} visible={showAllAhead ? undefined : 5} onOpen={onOpen} onAll={onAllAhead} />
+      <List id="h2h-behind" title={"Behind" + when} hint={self ? "your targets" : undefined} items={worstFirst} notes={notes} onOpen={onOpen} />
+      <List id="h2h-ahead" title={"Ahead" + when} items={mostPlayed} visible={showAllAhead ? undefined : 5} onOpen={onOpen} onAll={onAllAhead} />
     </>
   );
 }

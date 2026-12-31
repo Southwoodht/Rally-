@@ -53,7 +53,7 @@ export interface YearMatch {
   opponents: string[]; partner: string | null;
   /** The player's games first, "6-2, 6-3". Null without a usable score. */
   score: string | null;
-  /** Singles, and only when the year's rating change is shown. */
+  /** Singles, and only when the year's rating is shown. */
   ratingChange: number | null;
 }
 
@@ -246,6 +246,9 @@ export function yearRecap(
   if (to && to.rd <= GLICKO_PROVISIONAL_RD) out.rating = Math.round(to.rating);
   if (from && to && from.rd <= GLICKO_PROVISIONAL_RD && to.rd <= GLICKO_PROVISIONAL_RD) {
     out.ratingChange = Math.round(to.rating) - Math.round(from.rating);
+  }
+  // Behind the rating tile, whether or not the year's total is worth saying.
+  if (out.rating != null) {
     for (const m of singles.matches) {
       const b = st.table.before[m.id]?.[playerId], a = st.table.after[m.id]?.[playerId];
       if (a && b) m.ratingChange = Math.round(a.rating) - Math.round(b.rating);

@@ -83,11 +83,11 @@ export function yearListing(r: YearRecap, sport: "singles" | "doubles", what: Ye
     case "deciders": return s ? made("Went to a last set", `${s.decidersWon} won, ${s.decidersLost} lost`,
       all.flatMap((m) => (s.by[m.id]?.decider ? [{ ...m, note: s.by[m.id].decider === "W" ? "Won it" : "Lost it", noteWay: s.by[m.id].decider! }] : []))) : null;
     case "biggest": return s?.biggestWin ? made("Biggest win", "The most games between them", ids([s.biggestWin.matchId])) : null;
-    case "closest": return s?.closest ? made("Closest match", "The fewest games between them", ids([s.closest.matchId])) : null;
+    case "closest": return s?.closest ? made("Closest match", s.closest.o === "D" ? "Nobody won it" : "The least between them", ids([s.closest.matchId])) : null;
     case "bestWin": return sport === "singles" && r.bestWin ? made("Best win", `The strongest player beaten ${inYear}`, ids([r.bestWin.matchId])) : null;
     case "firstWins": return sport === "singles" ? made("Beaten for the first time", "Played before, never beaten until these", ids(r.firstWinIds)) : null;
-    case "rating": return sport === "singles" && r.ratingChange != null
-      ? made(`${signed(r.ratingChange)} rating`, `What each match ${inYear} did to it`,
+    case "rating": return sport === "singles" && r.rating != null
+      ? made(`${r.rating} rating`, `${r.ratingChange != null ? `${signed(r.ratingChange)} ${inYear}. ` : ""}What each match ${r.ratingChange != null ? "" : inYear + " "}did to it`,
         all.map((m) => ({ ...m, note: signed(m.ratingChange || 0), noteWay: way(m.ratingChange || 0, 0) }))) : null;
     case "place": return sport === "singles" && r.place
       ? { title: "The club's table", sub: `As it stood ${inYear}. Only players with a settled rating have a place.`, table: r.place.table } : null;

@@ -42,7 +42,8 @@ export interface YearScores {
   tiebreaksWon: number; tiebreaksLost: number;
   /** Matches that got to one set all and were settled by a last set. */
   decidersWon: number; decidersLost: number;
-  /** The win by the most games, and the match with the fewest between you. */
+  /** The win by the most games, and the closest match: a draw if there
+   *  was one (its score is "" when nobody wrote one down). */
   biggestWin: ScorePick | null;
   closest: ScorePick | null;
 }
@@ -62,10 +63,18 @@ export function yearScores(rows: ScoredMatch[]): YearScores | null {
     scored: 0, setsWon: 0, setsLost: 0, gamesWon: 0, gamesLost: 0, bagelsWon: 0, bagelsLost: 0, bagelled: [], bagelledBy: [],
     tiebreaksWon: 0, tiebreaksLost: 0, decidersWon: 0, decidersLost: 0, biggestWin: null, closest: null,
   };
-  let big = 0, near = Infinity, nearGames = 0;
+  let big = 0;
+  // Closest, best first: a draw (nobody won it, whatever the games say),
+  // then a match that went to a last set, then the fewest games between you.
+  let best: number[] | null = null;
+  const closer = (key: number[], pick: ScorePick) => {
+    const i = best ? key.findIndex((k, j) => k !== best![j]) : 0;
+    if (!best || i < 0 || key[i] < best[i]) { best = key; t.closest = pick; }
+  };
+  const pickOf = (m: ScoredMatch, score: string): ScorePick => ({ matchId: m.id, opponents: m.opponents, date: m.date, o: m.o, score });
   for (const m of [...rows].sort((a, b) => a.date - b.date)) {
     const sets = m.sets;
-    if (!sets || !sets.length) continue;
+    if (!sets || !sets.length) { if (m.o === "D") closer([0, Infinity, 0, 0], pickOf(m, "")); continue; }
     if (sets.length > 1 && sets.every((s) => Math.max(s.a, s.b) >= 10)) continue;
     t.scored++;
     const final = sets[sets.length - 1];
@@ -94,16 +103,15 @@ export function yearScores(rows: ScoredMatch[]): YearScores | null {
       tiebreaksWon: t.tiebreaksWon - was.tiebreaksWon, tiebreaksLost: t.tiebreaksLost - was.tiebreaksLost,
       decider: t.decidersWon > was.decidersWon ? "W" : t.decidersLost > was.decidersLost ? "L" : null,
     };
-    if (mine + theirs < MIN_GAMES) continue;
-    const pick: ScorePick = { matchId: m.id, opponents: m.opponents, date: m.date, o: m.o, score: sets.map((s) => `${s.a}-${s.b}`).join(", ") };
-    const gap = mine - theirs;
+    const pick = pickOf(m, sets.map((s) => `${s.a}-${s.b}`).join(", "));
+    const gap = mine - theirs, away = Math.abs(gap), games = mine + theirs;
+    if (m.o === "D") { closer([0, away, 0, -games], pick); continue; }
+    if (games < MIN_GAMES) continue;
     if (m.o === "W" && gap > 0 && gap >= big) { big = gap; t.biggestWin = pick; }
-    // Same gap: the longer match was the closer one.
-    const away = Math.abs(gap), games = mine + theirs;
-    if (away < near || (away === near && games >= nearGames)) { near = away; nearGames = games; t.closest = pick; }
+    // Same gap: the longer match was the closer one. More than two games
+    // apart wasn't close, however many sets it took.
+    if (away <= 2) closer([1, t.by[m.id].decider ? 0 : 1, away, -games], pick);
   }
-  // "Closest" is only worth saying about something that was close.
-  if (near > 2) t.closest = null;
   return t.scored ? t : null;
 }
 

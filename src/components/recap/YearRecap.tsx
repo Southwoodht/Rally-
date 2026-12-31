@@ -59,7 +59,7 @@ function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short 
   const pick = (label: string, show: YearList, p: ScorePick | null) => {
     if (!p) return;
     const word = p.o === "W" ? "Won" : p.o === "L" ? "Lost" : "Drew";
-    out.push({ label, show, value: p.score.replace(/-/g, "–"), sub: `${word} v ${p.opponents.map(nameOf).join(" and ") || "someone"} · ${formatMatchDate(p.date).replace(/ /g, "\u00a0")}` });
+    out.push({ label, show, value: p.score.replace(/-/g, "–") || "A draw", sub: `${p.score ? word + " " : ""}v ${p.opponents.map(nameOf).join(" and ") || "someone"} · ${formatMatchDate(p.date).replace(/ /g, "\u00a0")}` });
   };
   pick("Biggest win", "biggest", s.biggestWin);
   if (s.closest && s.closest.matchId !== s.biggestWin?.matchId) pick("Closest match", "closest", s.closest);
@@ -70,7 +70,7 @@ interface VsRow { label: string; /** What a tap on either number lists. */ show:
 
 /** One year beside another. A dash is a number that year doesn't have, and
  *  is never beaten by one that does. */
-function versus(a: Recap, b: Recap, sport: "singles" | "doubles"): VsRow[] {
+function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: number): VsRow[] {
   const A = sport === "singles" ? a.singles : a.doubles, B = sport === "singles" ? b.singles : b.doubles;
   if (!A || !B) return [];
   const rows: VsRow[] = [];
@@ -91,8 +91,19 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles"): VsRow[] {
   add("Best run of wins", "run", A.bestRun, B.bestRun);
   rows.push({ label: "Ahead–behind", show: "people", a: `${A.ahead.length}–${A.behind.length}`, b: `${B.ahead.length}–${B.behind.length}`, better: null });
   if (sport === "singles") {
-    add("Club place", "place", a.place?.place ?? null, b.place?.place ?? null, ordinal, "low");
-    add("Rating at the end", "rating", a.rating, b.rating);
+    // "1st" alone oversells a small table, and 1st of 4 isn't better than 4th
+    // of 20: a winner only when both years ranked the same number of people.
+    const place = (r: Recap) => (r.place ? `${ordinal(r.place.place)} of ${r.place.of}` : "–");
+    if (a.place || b.place) rows.push({
+      label: "Club place", show: "place", a: place(a), b: place(b),
+      better: a.place && b.place && a.place.of === b.place.of && a.place.place !== b.place.place ? (a.place.place < b.place.place ? "a" : "b") : null,
+    });
+    const now = [a.year, b.year].includes(currentYear);
+    add(now ? "Rating" : "Rating at year end", "rating", a.rating, b.rating);
+    if (now && (a.rating != null || b.rating != null)) {
+      const row = rows[rows.length - 1], word = (r: Recap, v: string) => (r.rating == null ? v : v + (r.year === currentYear ? " now" : " at end"));
+      row.a = word(a, row.a); row.b = word(b, row.b);
+    }
   }
   return rows;
 }
@@ -227,11 +238,13 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   const tap = (what: YearList, y = year) => (listFor(what, y) ? () => setListed({ what, year: y }) : undefined);
   const facts = factsFor(recap, sport, nameOf);
   const scores = scoreFacts(side.scores, nameOf);
-  const vsRows = other ? versus(recap, other, sport) : [];
+  const vsRows = other ? versus(recap, other, sport, currentYear) : [];
   const rankings = sport === "singles" ? [
     ...(recap.place ? [{ label: clubName, value: ordinal(recap.place.place) + " of " + recap.place.of }] : []),
-    ...(recap.ratingChange != null ? [{ label: "rating this year", value: signed(recap.ratingChange) }] : []),
+    ...(recap.rating != null ? [{ label: open ? "rating now" : "rating, end of " + year, value: String(recap.rating) }] : []),
   ] : [];
+  // The scores speak for the matches that had one; say how many that was.
+  const partScored = side.scores && side.scores.scored < side.played ? `${side.scores.scored} of ${side.played}` : null;
 
   const openPerson = (id: string) => setListed({ what: { with: id }, year });
 
@@ -242,9 +255,10 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
       const h2h = (l: OpponentRecord[]) => l.map((o) => ({ name: fullNameOf(o.player), w: o.w, d: o.d, l: o.l }));
       const r = await shareProfileCard({
         name: fullNameOf(me), photo: me?.avatarUrl || null, club: clubName,
-        year: { year: recap.year, sport, mine: self, facts: [...scoreFacts(side.scores, nameOf, true), ...facts, ...beforeFact(recap, sport)] },
+        year: { year: recap.year, sport, mine: self, scored: partScored, facts: [...scoreFacts(side.scores, nameOf, true), ...facts, ...beforeFact(recap, sport)] },
         record: side, winRate: side.winRate, unbeatenRate: side.unbeatenRate,
-        rankings, form: side.form, beats: h2h(lead), losesTo: h2h(behind),
+        // A drop is on the screen but not on the picture they show off.
+        rankings: rankings.map((x) => (x.label === clubName || !(recap.ratingChange! > 0) ? x : { ...x, value: `${x.value} (${signed(recap.ratingChange!)})` })), form: side.form, beats: h2h(lead), losesTo: h2h(behind),
         trophies: [], achievements: { done: [], total: 0 },
       });
       if (r === "saved") setNote("Saved as a picture. Find it in your downloads to share.");
@@ -262,10 +276,11 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
       <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 6 }}><span style={under(what)}>{label}</span></div>
     </Tap>
   );
-  const small = (value: string, label: string, what: YearList) => (
+  const small = (value: string, label: string, what: YearList, under2?: string) => (
     <Tap key={label} onTap={tap(what)} label={`Show what is behind ${value} ${label}`} style={{ textAlign: "center", minWidth: 0 }}>
       <div style={{ ...tabular, fontFamily: display, fontWeight: 700, fontSize: 20, color: FEED_TEXT_HI, whiteSpace: "nowrap" }}>{value}</div>
       <div style={{ fontFamily: body, fontWeight: 500, fontSize: 12, color: FEED_TEXT_MID, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><span style={under(what)}>{label}</span></div>
+      {under2 && <div style={{ ...tabular, fontFamily: body, fontWeight: 500, fontSize: 12, color: FEED_TEXT_MID, marginTop: 3 }}>{under2}</div>}
     </Tap>
   );
   const person = (n: number, group: H2HGroup, colour: string) => (
@@ -311,7 +326,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
             <div style={{ fontFamily: body, fontWeight: 700, fontSize: 18, color: FEED_TEXT_HI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fullNameOf(me)}</div>
             <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clubName} · {sport}</div>
           </div>
-          <Tap onTap={tap("form")} label="Show the last five" style={{ padding: "10px 0 10px 10px", margin: "-10px 0" }}><FormDots form={side.form} /></Tap>
+          <Tap onTap={tap("form")} label="Show the last five" style={{ padding: "10px 0 10px 10px", margin: "-10px 0" }}><FormDots form={side.form} />{side.form.length > 1 && <span style={{ display: "block", textAlign: "right", fontFamily: body, fontWeight: 500, fontSize: 12, color: FEED_TEXT_MID, marginTop: 3 }}>old → new</span>}</Tap>
         </div>
         <div style={{ ...rule, display: "grid", gridTemplateColumns: "1fr 1fr 1fr" }}>
           {big(side.w, "won", FEED_LIME, "won")}{big(side.d, "drawn", FEED_TEXT_HI, "drawn")}{big(side.l, "lost", FEED_LOST, "lost")}
@@ -319,7 +334,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
         <div style={{ ...rule, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>{tiles}</div>
         {rankings.length > 0 && (
           <div style={{ ...rule, display: "grid", gridTemplateColumns: rankings.map(() => "1fr").join(" "), gap: 6 }}>
-            {rankings.map((x) => (x.label === clubName ? small(x.value, "in the club", "place") : small(x.value, x.label, "rating")))}
+            {rankings.map((x) => (x.label === clubName ? small(x.value, "in the club", "place") : small(x.value, x.label, "rating", recap.ratingChange != null ? `${signed(recap.ratingChange)} ${open ? "this year" : "in " + year}` : undefined)))}
           </div>
         )}
         <div style={rule}>
@@ -343,9 +358,9 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
       {note && <div style={{ fontFamily: body, fontSize: 12, color: FEED_TEXT_MID, marginTop: 6, textAlign: "center" }}>{note}</div>}
 
       {scores.length > 0 && factCard("The scores", scores)}
-      {scores.length > 0 && side.scores!.scored < side.played && (
+      {scores.length > 0 && partScored && (
         <div style={{ ...tabular, fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, margin: "8px 16px 0" }}>
-          From the {side.scores!.scored} of {side.played} matches with a score.
+          From the {partScored} matches with a score.
         </div>
       )}
 
@@ -373,8 +388,8 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
 
       {facts.length > 0 && factCard("The year in short", facts)}
 
-      <HeadToHeadLists lead={lead} behind={behind} level={level} self={self} showAllAhead={allAhead} onAllAhead={() => setAllAhead(true)} onOpen={openPerson} />
-      {sheet && <HeadToHeadSheet group={sheet} lead={lead} behind={behind} level={level} self={self} onClose={() => setSheet(null)} onOpen={openPerson} />}
+      <HeadToHeadLists lead={lead} behind={behind} level={level} self={self} showAllAhead={allAhead} onAllAhead={() => setAllAhead(true)} onOpen={openPerson} year={year} />
+      {sheet && <HeadToHeadSheet group={sheet} lead={lead} behind={behind} level={level} self={self} onClose={() => setSheet(null)} onOpen={openPerson} year={year} />}
       {list && <YearListSheet list={list} byId={byId} meId={me?.id} onShow={(what) => setListed({ what, year: listed!.year })} onClose={() => setListed(null)} />}
     </div>
   );

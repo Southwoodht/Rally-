@@ -1,4 +1,5 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
+import { computeGlicko } from "./glicko";
 import { yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
@@ -102,6 +103,7 @@ for (let i = 0; i < 24; i++) busy.push(M("sam", ["zaach", "charlie", "hugh"][i %
 for (let i = 0; i < 9; i++) busy.push(M("sam", ["zaach", "charlie", "hugh"][i % 3], i % 3 ? "p1" : "draw", `2026-0${1 + i}-10`));
 const rb = yearRecap("sam", 2026, players, busy, [], now)!;
 ok(rb.ratingChange != null && rb.singles!.matches.reduce((t, m) => t + (m.ratingChange || 0), 0) === rb.ratingChange, "each match's rating change adds up to the year's");
+ok(rb.rating === Math.round(computeGlicko(players, busy, now).rating.sam), "this year's rating is the very number the Table and profile print");
 const club = yearListing(rb, "singles", "place", nm)?.table || [];
 ok(club.length === rb.place!.of && club.find((x) => x.id === "sam")?.place === rb.place!.place, "the table behind the place holds the place");
 

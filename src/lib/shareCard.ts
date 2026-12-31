@@ -1,3 +1,5 @@
+import { firstAndInitials } from "@/lib/format";
+
 /**
  * "Share my card" (Sam, 2026-10-25): one picture of a profile — photo, name,
  * level, the record, win rate, rating and place, last five, best wins and
@@ -31,7 +33,7 @@ export interface ShareCardData {
   achievements: { done: string[]; total: number };
   /** The year recap (components/recap/YearRecap.tsx): the same card, headed
    *  with the year, with the year's facts where the achievements go. */
-  year?: { year: number; sport: "singles" | "doubles"; /** Yours, so it can say "My". */ mine: boolean; facts: Array<{ label: string; value: string; sub?: string }> };
+  year?: { year: number; sport: "singles" | "doubles"; /** Yours, so it can say "My". */ mine: boolean; /** "13 of 28", when not every match had a score. */ scored?: string | null; facts: Array<{ label: string; value: string; sub?: string }> };
 }
 
 export interface H2H { name: string; w: number; d: number; l: number; /** legacy results, beside the record */ legacy?: number }
@@ -85,6 +87,15 @@ function fit(c: CanvasRenderingContext2D, text: string, max: number): string {
   return t + "…";
 }
 
+/** Draws a name whole: a touch smaller first, then "Jamie C-W". Never cut. */
+function fitName(c: CanvasRenderingContext2D, name: string, max: number, body: string): string {
+  for (const text of [name, firstAndInitials(name)]) for (let size = 27; size >= 23; size--) {
+    c.font = `600 ${size}px ${body}`;
+    if (c.measureText(text).width <= max) return text;
+  }
+  return fit(c, firstAndInitials(name), max);
+}
+
 export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasElement> {
   const body = fontFor("var(--font-body)", "-apple-system, sans-serif");
   const display = fontFor("var(--font-display)", "Georgia, serif");
@@ -101,7 +112,9 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   const trophyRows = Math.min(TROPHY_CAP, d.trophies.length) + (d.trophies.length > TROPHY_CAP ? 1 : 0);
   const achRows = Math.ceil(Math.min(ACH_CAP, d.achievements.done.length) / 2) + (d.achievements.done.length > ACH_CAP ? 1 : 0);
   const lower = Math.max(1, d.year ? d.year.facts.length : d.trophies.length ? trophyRows : achRows);
-  const H = Math.max(1350, top + 98 + (lower - 1) * 42 + 60 + 84);
+  // One line under "The year in short" saying how many matches had a score.
+  const note = d.year?.scored ? 36 : 0;
+  const H = Math.max(1350, top + 98 + note + (lower - 1) * 42 + 60 + 84);
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const c = cv.getContext("2d")!;
@@ -149,6 +162,7 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
       c.beginPath(); c.arc(x, 364, size / 2, 0, Math.PI * 2); c.fill();
       x += size + gap;
     }
+    if (dots.length > 1) { c.fillStyle = MID; c.font = `500 22px ${body}`; c.fillText("old → new", x - size / 2 + 4, 372); }
   }
 
   // The record, and the win percentage beside it.
@@ -183,8 +197,15 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
   // Three tiles: head to head (people you have the better of, against
   // people who have the better of you — Sam's "10–3"), then the rankings.
   const tiles: Array<{ label: string; draw: (cx: number, y: number) => void }> = [{
-    label: "head to head",
+    label: d.year ? "" : "head to head",
     draw: (cx, y) => {
+      if (d.year) {
+        // In words: "4–2" over "head to head" read like a score.
+        c.textAlign = "center"; c.font = `700 36px ${display}`;
+        c.fillStyle = WIN; c.fillText(`${d.beats.length} ahead`, cx, y - 12);
+        c.fillStyle = LOSS; c.fillText(`${d.losesTo.length} behind`, cx, y + 36);
+        return;
+      }
       c.font = `700 52px ${display}`;
       const a = String(d.beats.length), dash = "–", b2 = String(d.losesTo.length);
       const wa = c.measureText(a).width, wd = c.measureText(dash).width, wb = c.measureText(b2).width;
@@ -231,24 +252,26 @@ export async function drawProfileCard(d: ShareCardData): Promise<HTMLCanvasEleme
       const score = rec(h);
       c.fillText(score, x + 380, y);
       const sw = c.measureText(score).width;
-      c.textAlign = "left"; c.fillStyle = INK; c.font = `600 27px ${body}`;
-      c.fillText(fit(c, h.name, 380 - sw - 16), x, y);
+      c.textAlign = "left"; c.fillStyle = INK;
+      c.fillText(fitName(c, h.name, 380 - sw - 16, body), x, y);
     });
     if (shown.length < list.length) {
       c.textAlign = "left"; c.fillStyle = MID; c.font = `600 25px ${body}`;
       c.fillText(`and ${list.length - shown.length} more`, x, 902 + shown.length * ROW);
     }
   };
-  column(120, "Winning records", WIN, d.beats, "None yet");
-  column(580, "Losing records", LOSS, d.losesTo, "Nobody, yet");
+  const when = d.year ? ` ${d.year.year}` : "";
+  column(120, "Winning records" + when, WIN, d.beats, "None yet");
+  column(580, "Losing records" + when, LOSS, d.losesTo, "Nobody, yet");
 
   // Trophies, or achievements when there are none.
   line(top);
   c.textAlign = "left";
   if (d.year) {
     c.fillStyle = INK; c.font = `700 30px ${body}`; c.fillText("The year in short", 120, top + 52);
+    if (d.year.scored) { c.fillStyle = MID; c.font = `500 24px ${body}`; c.fillText(`Sets and games are from the ${d.year.scored} matches with a score`, 120, top + 88); }
     d.year.facts.forEach((f, i) => {
-      const y = top + 98 + i * 42;
+      const y = top + 98 + note + i * 42;
       c.textAlign = "left"; c.fillStyle = MID; c.font = `600 26px ${body}`; c.fillText(f.label, 120, y);
       const lw = c.measureText(f.label).width;
       c.textAlign = "right"; c.fillStyle = INK; c.font = `600 27px ${body}`;

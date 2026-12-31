@@ -67,6 +67,14 @@ export const initialsOf = (who: any): string => {
   return (first + last).toUpperCase();
 };
 
+/** "Jamie C-W" for "Jamie Chevalier-Watts": for a name with no room, instead
+ *  of cutting it off part way through. */
+export const firstAndInitials = (full: string): string => {
+  const [first, ...rest] = full.trim().split(/\s+/);
+  const last = rest.map((w) => w.split("-").filter(Boolean).map((x) => x[0].toUpperCase()).join("-")).join(" ");
+  return last ? first + " " + last : first;
+};
+
 export const shortNameOf = (p: any): string => (p?.name || p?.nick || "Someone");
 
 /**
