@@ -10,7 +10,7 @@ import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
 import { FormDots, SurfaceCard } from "@/components/ui/Surfaces";
 import { levelNow } from "@/core/levels";
 import type { H2HRecord } from "@/core/rivals";
-import { yearListing, type YearList } from "@/core/yearLists";
+import { commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
 import type { YearRecap as Recap, YearSide } from "@/core/yearRecap";
 import { shareOf, type ScorePick, type YearScores } from "@/core/yearScores";
 import { YearListSheet } from "@/components/recap/YearListSheet";
@@ -69,11 +69,14 @@ function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short 
   return out;
 }
 
-interface VsRow { group: "Matches" | "Scores" | "In the club"; label: string; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
+/** Matches each before a like-for-like record can be the better one. */
+const LIKE_MIN = 3;
+
+interface VsRow { group: "Matches" | "Like for like" | "Scores" | "In the club"; label: string; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
 
 /** One year beside another. A dash is a number that year doesn't have, and
  *  is never beaten by one that does. */
-function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: number): VsRow[] {
+function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: number, two: string[]): VsRow[] {
   const A = sport === "singles" ? a.singles : a.doubles, B = sport === "singles" ? b.singles : b.doubles;
   if (!A || !B) return [];
   const rows: VsRow[] = [];
@@ -91,6 +94,22 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: n
   add("Unbeaten", "unbeaten", A.unbeatenRate, B.unbeatenRate, pc);
   add("Best run", "run", A.bestRun, B.bestRun);
   add("Players ahead of", "ahead", A.ahead.length, B.ahead.length);
+  group = "Like for like";
+  // Green on win rate, and only with a few matches each: 1–0–0 proves nothing.
+  const against = (label: string, title: string, idsA: string[], idsB: string[]) => {
+    const x = recordAmong(A, idsA), y = recordAmong(B, idsB);
+    if (!x && !y) return;
+    const n = (r: typeof x) => (r ? r.w + r.d + r.l : 0);
+    const gap = x && y && Math.min(n(x), n(y)) >= LIKE_MIN ? x.w / n(x) - y.w / n(y) : 0;
+    rows.push({ group, label, show: { among: idsA, title }, showB: { among: idsB, title }, a: x ? rec(x) : "–", b: y ? rec(y) : "–", better: gap > 0 ? "a" : gap < 0 ? "b" : null });
+  };
+  const shared = commonOpponents(A, B, two);
+  if (shared.length) against("Same opponents", "Same opponents", shared, shared);
+  const topA = topPlayers(a, two), topB = topPlayers(b, two);
+  if (sport === "singles" && topA.length && topB.length) {
+    const word = topA.length === 3 && topB.length === 3 ? "top 3" : "top players";
+    against("v the " + word, "Against the " + word, topA, topB);
+  }
   group = "Scores";
   add("Sets won", "sets", s(A, "sets"), s(B, "sets"), pc);
   add("Games won", "games", s(A, "games"), s(B, "games"), pc);
@@ -326,7 +345,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   const tap = (what: YearList, beside = false) => (listFor(what, beside) ? () => setListed({ what, beside }) : undefined);
   const facts = factsFor(recap, sport, nameOf);
   const scores = scoreFacts(side.scores, nameOf);
-  const vsRows = other ? versus(recap, other, sport, currentYear) : [];
+  const vsRows = other ? versus(recap, other, sport, currentYear, [me?.id, rivalId || me?.id]) : [];
   const canPick = (players || []).some((p: any) => p.id !== me?.id && !p.inactive && !isFormerPlayer(p));
   const meName = self ? "You" : distinctFirstName(me, players);
   /** What the two did to each other, when it is the same year for both. */
@@ -421,11 +440,40 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   if (comparing && vs != null && vsRows.length) {
     const theirName = rival ? distinctFirstName(rival, players) : meName;
     const number = (row: VsRow, k: "a" | "b") => (
-      <Tap onTap={tap(row.show, k === "b")} label={`${row.label}, ${k === "a" ? meName : theirName} ${k === "a" ? year : vs}: ${row[k]}`}
+      <Tap onTap={tap(k === "b" && row.showB ? row.showB : row.show, k === "b")} label={`${row.label}, ${k === "a" ? meName : theirName} ${k === "a" ? year : vs}: ${row[k]}`}
         style={{ padding: "13px 0", textAlign: "center", whiteSpace: "nowrap", ...tabular, fontFamily: body, fontSize: 16, fontWeight: row.better === k ? 700 : 500, color: row.better === k ? FORM_WIN : FEED_TEXT_HI }}>
         {row.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" }}>{row[k]}</span> : row[k]}
       </Tap>
     );
+    // Who has more of the greens, in a line.
+    const greens = (k: "a" | "b") => vsRows.filter((x) => x.better === k).length;
+    const sides = rival ? [meName, theirName] : [String(year), String(vs)];
+    const verdict = (i: 0 | 1) => {
+      const mine = greens(i ? "b" : "a"), ahead = mine > greens(i ? "a" : "b");
+      return <span style={{ whiteSpace: "nowrap", fontWeight: 700, color: ahead ? FORM_WIN : FEED_TEXT_HI, ...(ahead ? { background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px", margin: "0 -7px" } : {}) }}>{sides[i]} {mine}</span>;
+    };
+    /** What a group's numbers rest on. */
+    const noteFor = (g: VsRow["group"]): string | null => {
+      const theirs = other![sport]!;
+      const whoseYear = [self ? "your" : meName + "’s", theirName + "’s"];
+      if (g === "Scores") {
+        const of = (x: YearSide, i: number) => rival ? `${x.scores?.scored || 0} of ${whoseYear[i]} ${x.played}` : `${x.scores?.scored || 0} of ${x.played} in ${i ? vs : year}`;
+        return (side.scores?.scored || 0) < side.played || (theirs.scores?.scored || 0) < theirs.played ? `Only from matches with a score: ${of(side, 0)} and ${of(theirs, 1)}.` : null;
+      }
+      if (g !== "Like for like") return null;
+      const two = [me?.id, rivalId || me?.id];
+      const first = (ids: string[]) => ids.map((id) => distinctFirstName(byId[id], players));
+      const listed = (names: string[]) => (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]);
+      const same = first(commonOpponents(side, theirs, two));
+      const out: string[] = [];
+      if (same.length) out.push(`${rival ? "Both played" : "Played in both"}: ${listed(same.length > 4 ? [...same.slice(0, 3), `${same.length - 3} more`] : same)}.`);
+      if (sport === "singles") {
+        const a = topPlayers(recap, two), b = topPlayers(other!, two);
+        if (a.length && a.join() === b.join()) out.push(`${a.length === 3 ? "Top 3" : "Top players"}${rival ? ` besides ${self ? "you" : "these"} two` : ""}: ${listed(first(a))}.`);
+        else if (a.length && b.length) out.push(`Top players: ${listed(first(a))} in ${year}; ${listed(first(b))} in ${vs}.`);
+      }
+      return out.join(" ") || null;
+    };
     const columns = "minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr)";
     const tally = (n: number, label: string, colour: string) => (
       <div style={{ textAlign: "center" }}>
@@ -452,8 +500,14 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
               )}
             </div>
           )}
+          {greens("a") + greens("b") > 0 && (
+            <div style={{ ...rule, ...tabular, textAlign: "center", fontFamily: body, fontWeight: 500, fontSize: 15, color: FEED_TEXT_MID }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Better numbers</div>
+              {verdict(0)}<span style={{ margin: "0 14px" }}>·</span>{verdict(1)}
+            </div>
+          )}
         </SurfaceCard>
-        {(["Matches", "Scores", "In the club"] as const).map((g) => {
+        {(["Matches", "Like for like", "Scores", "In the club"] as const).map((g) => {
           const rows = vsRows.filter((x) => x.group === g);
           return rows.length > 0 && (
             <div key={g} style={{ marginTop: 22 }}>
@@ -467,6 +521,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
                   </div>
                 ))}
               </GroupCard>
+              {noteFor(g) && <div style={{ ...tabular, fontFamily: body, fontWeight: 500, fontSize: 13, lineHeight: 1.45, color: FEED_TEXT_MID, margin: "8px 16px 0" }}>{noteFor(g)}</div>}
             </div>
           );
         })}

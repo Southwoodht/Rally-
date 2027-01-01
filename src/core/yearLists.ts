@@ -11,7 +11,28 @@ export type YearList =
   | "played" | "won" | "drawn" | "lost" | "winRate" | "unbeaten" | "form" | "run" | "month"
   | "sets" | "games" | "bagelsWon" | "bagelsLost" | "tiebreaks" | "deciders" | "biggest" | "closest"
   | "bestWin" | "firstWins" | "rating" | "place" | "people" | "ahead"
-  | { with: string } | { partner: string };
+  | { with: string } | { partner: string } | { among: string[]; title: string };
+
+/** Record in the matches against any of these people: one match, one result,
+ *  even with two of them over the net. Null when there were none. */
+export function recordAmong(side: YearSide, ids: string[]): { w: number; d: number; l: number } | null {
+  const list = side.matches.filter((m) => m.opponents.some((id) => ids.includes(id)));
+  const n = (o: string) => list.filter((m) => m.o === o).length;
+  return list.length ? { w: n("W"), d: n("D"), l: n("L") } : null;
+}
+
+/** Everyone both of them played in these years, never each other. Most
+ *  played first. */
+export function commonOpponents(a: YearSide, b: YearSide, not: string[]): string[] {
+  const count = (side: YearSide, id: string) => side.matches.filter((m) => m.opponents.includes(id)).length;
+  const ids = Array.from(new Set(a.matches.flatMap((m) => m.opponents)));
+  return ids.filter((id) => !not.includes(id) && count(b, id) > 0)
+    .sort((x, y) => count(a, y) + count(b, y) - count(a, x) - count(b, x));
+}
+
+/** The best three in the club that year, leaving out the two being compared
+ *  so both are judged on the same people. */
+export const topPlayers = (r: YearRecap, not: string[]): string[] => r.ranked.filter((id) => !not.includes(id)).slice(0, 3);
 
 export interface ListedMatch extends YearMatch {
   /** Beside the row instead of Won / Drew / Lost: "2–0" in sets, "+12". */
@@ -44,6 +65,16 @@ export function yearListing(r: YearRecap, sport: "singles" | "doubles", what: Ye
     list.length ? { title, sub, matches: list.slice().reverse() } : null;
   const ids = (list: string[]) => all.filter((m) => list.includes(m.id));
 
+  if (typeof what === "object" && "among" in what) {
+    const t = recordAmong(side, what.among);
+    if (!t) return null;
+    const sub = `${plural(t.w + t.d + t.l, "match", "matches")} ${inYear} · ${t.w}–${t.d}–${t.l}`;
+    // By person in singles; a doubles match can be against two of them, so
+    // there it is the matches themselves.
+    return sport === "singles"
+      ? { title: what.title, sub, people: [...side.ahead, ...side.level, ...side.behind].filter((p) => what.among.includes(p.id)).sort((a, b) => b.w + b.d + b.l - a.w - a.d - a.l) }
+      : made(what.title, sub, all.filter((m) => m.opponents.some((id) => what.among.includes(id))));
+  }
   if (typeof what === "object") {
     const partner = "partner" in what;
     const id = "partner" in what ? what.partner : what.with;

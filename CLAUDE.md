@@ -1588,6 +1588,14 @@ and confusing again"): the first version was a table halfway down the card
 with a second row of year pills. Keep one row of years per screen. The Behind
 / Ahead lists left the year card too (the hero's ahead / level / behind open
 them) and the scores show three rows, then "Show all scores".
+**Like for like (built 2027-01-02, no SQL).** From a list Sam passed on: the
+Scores group says how many matches had a score on each side; "Same opponents"
+is each record against everyone they both played in those years
+(`commonOpponents`); "v the top 3" is against the three best-placed players
+in that year's table LEAVING OUT the two being compared (`topPlayers`), so in
+the same year both are judged on the same people; singles only. Green there is win rate and needs
+`LIKE_MIN` (3) matches each. "Better numbers · You 3 · Charlie H 6" counts
+the green rows. All in core/yearLists.ts, tested.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

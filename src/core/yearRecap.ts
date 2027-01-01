@@ -91,6 +91,9 @@ export interface YearRecap {
   firstWinIds: string[];
   /** Club place at the end of the year (today, while it is still running). */
   place: { place: number; of: number; table: Array<{ id: string; place: number; rating: number }> } | null;
+  /** Everyone with a place in that table, best first, whether or not this
+   *  player has one. */
+  ranked: string[];
   /** What the year did to the Table's rating. Null while the ± is too wide
    *  for the number to mean much. */
   ratingChange: number | null;
@@ -203,7 +206,7 @@ export function yearRecap(
 
   if (!singles && !doublesSide) return null;
 
-  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], firstWinIds: [], place: null, ratingChange: null, rating: null };
+  const out: YearRecap = { year, singles, doubles: doublesSide, before: null, bestWin: null, firstWins: [], firstWinIds: [], place: null, ranked: [], ratingChange: null, rating: null };
   if (!singles) return out;
 
   const last = mine.filter((m) => yearOf(m.date) === year - 1);
@@ -237,6 +240,7 @@ export function yearRecap(
   const recent = new Set<string>();
   for (const m of upTo) if (countsAsPlayed(m) && m.date >= at - 365 * 86400000) { recent.add(m.p1); recent.add(m.p2); }
   const st = glickoStandings(players, upTo, { minGames: PLACE_MIN_GAMES, now: at, eligible: (id) => recent.has(id) && !byId[id]?.inactive });
+  out.ranked = Object.keys(st.place).sort((a, b) => st.place[a] - st.place[b]);
   if (st.status[playerId] === "placed") out.place = {
     place: st.place[playerId], of: st.of,
     table: Object.keys(st.place).map((id) => ({ id, place: st.place[id], rating: Math.round(st.table.rating[id]) })).sort((a, b) => a.place - b.place),

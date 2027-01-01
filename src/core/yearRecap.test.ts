@@ -1,6 +1,6 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
 import { computeGlicko } from "./glicko";
-import { yearListing, type YearList } from "./yearLists";
+import { commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
@@ -95,6 +95,16 @@ ok(rows({ with: "charlie" }).length === 3 && rows("firstWins").map((m) => m.oppo
 ok(yearListing(r, "singles", "ahead", nm)?.people?.length === s.ahead.length, "ahead of: as many people as the number");
 const zr = yearRecap("zaach", 2026, players, matches, [], now)!;
 ok(rows({ with: "sam" }, zr).map((m) => m.id + m.o).join() === rows({ with: "zaach" }).map((m) => m.id + (m.o === "W" ? "L" : m.o === "L" ? "W" : "D")).join(), "two people's years list the same matches, the other way round");
+// Like for like: the same people for both, never each other.
+const both = commonOpponents(s, zr.singles!, ["sam", "zaach"]);
+ok(both.length === 0 && recordAmong(zr.singles!, ["hugh"]) === null, "nobody in common, no record");
+const cr = yearRecap("charlie", 2026, players, [...matches, M("charlie", "zaach", "p1", "2026-04-01")], [], now)!;
+ok(commonOpponents(s, cr.singles!, ["sam", "charlie"]).join() === "zaach", "Zaach played both; Hugh only one; the two themselves left out");
+const am = recordAmong(s, ["zaach", "charlie"])!;
+const amList = yearListing(r, "singles", { among: ["zaach", "charlie"], title: "x" }, nm)!.people!;
+ok(am.w === 3 && am.d === 1 && am.l === 1 && amList.reduce((t, p) => t + p.w + p.d + p.l, 0) === 5, "the people listed add up to the record");
+const dAm = recordAmong(r3.doubles!, r3.doubles!.matches[0].opponents)!;
+ok(dAm.w + dAm.d + dAm.l <= 2, "a doubles match against two of them counts once");
 ok(rows("bestWin")[0]?.id === r.bestWin!.matchId, "best win opens that match");
 const r25 = yearRecap("sam", 2025, players, scored, [], now)!;
 ok(rows("sets", r25).map((m) => m.note).join() === "0–1,2–1" && rows("games", r25).length === 2 && rows("bagelsWon", r25).length === 1, "set and game lists add up to the totals");
@@ -107,6 +117,7 @@ for (let i = 0; i < 9; i++) busy.push(M("sam", ["zaach", "charlie", "hugh"][i % 
 const rb = yearRecap("sam", 2026, players, busy, [], now)!;
 ok(rb.ratingChange != null && rb.singles!.matches.reduce((t, m) => t + (m.ratingChange || 0), 0) === rb.ratingChange, "each match's rating change adds up to the year's");
 ok(rb.rating === Math.round(computeGlicko(players, busy, now).rating.sam), "this year's rating is the very number the Table and profile print");
+ok(topPlayers(rb, [rb.ranked[0]])[0] === rb.ranked[1] && topPlayers(rb, []).length <= 3, "top players skip the two being compared");
 const club = yearListing(rb, "singles", "place", nm)?.table || [];
 ok(club.length === rb.place!.of && club.find((x) => x.id === "sam")?.place === rb.place!.place, "the table behind the place holds the place");
 
