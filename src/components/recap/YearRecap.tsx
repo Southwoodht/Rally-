@@ -10,7 +10,7 @@ import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
 import { FormDots, SurfaceCard } from "@/components/ui/Surfaces";
 import { levelNow } from "@/core/levels";
 import type { H2HRecord } from "@/core/rivals";
-import { againstEach, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
+import { againstEach, headToHeadOf, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
 import type { YearRecap as Recap, YearSide } from "@/core/yearRecap";
 import { shareOf, type ScorePick, type YearScores } from "@/core/yearScores";
 import { YearListSheet } from "@/components/recap/YearListSheet";
@@ -72,7 +72,7 @@ function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short 
 /** Shared opponents shown before "Show all". */
 const EACH_SHOWN = 6;
 
-interface VsRow { group: "Same opponents" | "Matches" | "Scores" | "In the club"; label: string; /** When two labels could match. */ key?: string; /** Win rates, under each record. */ rates?: [string, string]; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
+interface VsRow { group: "Same opponents" | "Matches" | "Scores" | "In the club"; label: string; /** When two labels could match. */ key?: string; /** One under another, where one line is too long for the column. */ lines?: [string[], string[]]; /** Win rates, under each record. */ rates?: [string, string]; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
 
 /** One year beside another. A dash is a number that year doesn't have, and
  *  is never beaten by one that does. */
@@ -94,7 +94,11 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: n
   add("Matches won", "winRate", A.winRate, B.winRate, pc);
   add("Unbeaten", "unbeaten", A.unbeatenRate, B.unbeatenRate, pc);
   add("Best run", "run", A.bestRun, B.bestRun);
-  add("Players ahead of", "ahead", A.ahead.length, B.ahead.length);
+  // People, not matches: the year card's ahead / level / behind. Green is the
+  // better balance of the two ends.
+  const hA = headToHeadOf(A), hB = headToHeadOf(B);
+  const three = (h: typeof hA) => [`${h.ahead} ahead`, `${h.level} level`, `${h.behind} behind`];
+  rows.push({ group, label: "Head to head", show: "headToHead", a: three(hA).join(", "), b: three(hB).join(", "), lines: [three(hA), three(hB)], better: hA.balance > hB.balance ? "a" : hA.balance < hB.balance ? "b" : null });
   // A total, so it is never green: who they met, and how often, decides it.
   const topA = topPlayers(a, two), topB = topPlayers(b, two);
   const x = recordAmong(A, topA), y = recordAmong(B, topB);
@@ -437,7 +441,9 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
     const number = (row: VsRow, k: "a" | "b") => (
       <Tap onTap={tap(k === "b" && row.showB ? row.showB : row.show, k === "b")} label={`${row.label}, ${k === "a" ? meName : theirName} ${k === "a" ? year : vs}: ${row[k]}${row.rates ? ", " + row.rates[k === "a" ? 0 : 1] + " won" : ""}`}
         style={{ padding: row.rates ? "10px 0" : "13px 0", textAlign: "center", whiteSpace: "nowrap", ...tabular, fontFamily: body, fontSize: 16, fontWeight: row.better === k ? 700 : 500, color: row.better === k ? FORM_WIN : FEED_TEXT_HI }}>
-        {row.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" }}>{row[k]}</span> : row[k]}
+        {row.lines
+          ? <span style={{ display: "inline-block", fontSize: 15, lineHeight: 1.45, ...(row.better === k ? { background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" } : {}) }}>{row.lines[k === "a" ? 0 : 1].map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}</span>
+          : row.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" }}>{row[k]}</span> : row[k]}
         {row.rates && <span style={{ display: "block", fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 3 }}>{row.rates[k === "a" ? 0 : 1]}</span>}
       </Tap>
     );

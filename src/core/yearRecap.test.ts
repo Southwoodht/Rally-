@@ -1,6 +1,6 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
 import { computeGlicko } from "./glicko";
-import { againstEach, commonOpponents, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
+import { againstEach, commonOpponents, headToHeadOf, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
@@ -92,7 +92,11 @@ ok(rows("drawn").length === s.d && rows("lost").length === s.l && rows("played")
 ok(rows("unbeaten").length === s.w + s.d && rows("form").length === 5 && rows("month").length === 3, "unbeaten, last five, busiest month");
 ok(rows("run").length === s.bestRun && rows("run").every((m) => m.o === "W"), "the best run lists its wins");
 ok(rows({ with: "charlie" }).length === 3 && rows("firstWins").map((m) => m.opponents[0]).join() === "zaach", "one person's matches; the first-time win");
-ok(yearListing(r, "singles", "ahead", nm)?.people?.length === s.ahead.length, "ahead of: as many people as the number");
+const hh = headToHeadOf(s), hhList = yearListing(r, "singles", "headToHead", nm)!.groups!;
+ok(hh.ahead === 2 && hh.level === 1 && hh.behind === 0, "ahead, level and behind are the year card's own");
+const of3 = (a: number, l: number, b: number) => { const n = (k: number) => Array.from({ length: k }, () => s.ahead[0]); return headToHeadOf({ ahead: n(a), level: n(l), behind: n(b) }).balance; };
+ok(of3(2, 0, 0) > of3(4, 0, 2) && of3(4, 0, 2) === of3(2, 0, 1) && of3(0, 0, 2) < of3(0, 2, 0), "the better balance, whoever met more people");
+ok(hhList.map((g) => g.label).join() === "Ahead of 2,Level with 1" && hhList.reduce((t, g) => t + g.people.length, 0) === hh.ahead + hh.level + hh.behind, "everybody counted is listed under their heading");
 const zr = yearRecap("zaach", 2026, players, matches, [], now)!;
 ok(rows({ with: "sam" }, zr).map((m) => m.id + m.o).join() === rows({ with: "zaach" }).map((m) => m.id + (m.o === "W" ? "L" : m.o === "L" ? "W" : "D")).join(), "two people's years list the same matches, the other way round");
 // Like for like: the same people for both, never each other.

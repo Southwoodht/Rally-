@@ -10,7 +10,7 @@ import type { MatchScore } from "./yearScores";
 export type YearList =
   | "played" | "won" | "drawn" | "lost" | "winRate" | "unbeaten" | "form" | "run" | "month"
   | "sets" | "games" | "bagelsWon" | "bagelsLost" | "tiebreaks" | "deciders" | "biggest" | "closest"
-  | "bestWin" | "firstWins" | "rating" | "place" | "people" | "ahead"
+  | "bestWin" | "firstWins" | "rating" | "place" | "people" | "headToHead"
   | { with: string } | { partner: string } | { among: string[]; title: string };
 
 /** Record in the matches against any of these people: one match, one result,
@@ -72,6 +72,18 @@ export interface YearListing {
   /** The club's table as the year ended. */
   table?: Array<{ id: string; place: number; rating: number }>;
   people?: H2HRecord[];
+  /** People under headings: who you were ahead of, level with and behind. */
+  groups?: Array<{ label: string; people: H2HRecord[] }>;
+}
+
+/** People you were ahead of, level with and behind: the year card's own three
+ *  lists, counted. `balance` is ahead less behind as a share of everyone
+ *  faced, so meeting more people doesn't decide it: 2 ahead and nobody behind
+ *  beats 4 ahead and 2 behind. */
+export function headToHeadOf(side: Pick<YearSide, "ahead" | "level" | "behind">): { ahead: number; level: number; behind: number; balance: number } {
+  const ahead = side.ahead.length, behind = side.behind.length;
+  const level = side.level.length, faced = ahead + level + behind;
+  return { ahead, level, behind, balance: faced ? (ahead - behind) / faced : 0 };
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -145,7 +157,11 @@ export function yearListing(r: YearRecap, sport: "singles" | "doubles", what: Ye
         all.map((m) => ({ ...m, note: signed(m.ratingChange || 0), noteWay: way(m.ratingChange || 0, 0) }))) : null;
     case "place": return sport === "singles" && r.place
       ? { title: "The club's table", sub: `As it stood ${inYear}. Only players with a settled rating have a place.`, table: r.place.table } : null;
-    case "ahead": return side.ahead.length ? { title: `Ahead of ${side.ahead.length}`, sub: `More wins than losses against them ${inYear}`, people: side.ahead } : null;
+    case "headToHead": {
+      const groups = [{ label: "Ahead of", people: side.ahead }, { label: "Level with", people: side.level }, { label: "Behind", people: side.behind }]
+        .filter((g) => g.people.length).map((g) => ({ ...g, label: `${g.label} ${g.people.length}` }));
+      return groups.length ? { title: "Head to head", sub: `Wins against losses with each player ${inYear}`, groups } : null;
+    }
     case "people": {
       const people = [...side.ahead, ...side.level, ...side.behind];
       return people.length ? { title: plural(people.length, "player") + " faced", sub: `${side.ahead.length} ahead of, ${side.level.length} level with, ${side.behind.length} behind`, people } : null;

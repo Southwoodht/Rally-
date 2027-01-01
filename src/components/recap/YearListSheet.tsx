@@ -2,7 +2,8 @@
 import React from "react";
 import { ListSheet } from "@/components/profile/HeadToHeadRecord";
 import { Avatar } from "@/components/ui/Avatar";
-import { GroupCard } from "@/components/ui/Grouped";
+import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
+import type { H2HRecord } from "@/core/rivals";
 import type { ListedMatch, YearList, YearListing } from "@/core/yearLists";
 import { formatMatchDate, fullNameOf, ordinal } from "@/lib/format";
 import { FEED_TEXT_HI, FEED_TEXT_MID, FORM_DRAW, FORM_LOSS, FORM_WIN, LINE, body, display, tabular } from "@/lib/theme";
@@ -54,17 +55,24 @@ export function YearListSheet({ list, byId, meId, onShow, onClose }: {
       />
     );
   };
+  const person = (p: H2HRecord, i: number) => (
+    <Line key={p.id} first={i === 0} player={byId[p.id]} title={nameOf(p.id)} sub={`${p.w + p.d + p.l} played`} right={big(`${p.w}–${p.d}–${p.l}`)} onClick={() => onShow({ with: p.id })} />
+  );
   return (
     <ListSheet title={list.title} sub={list.sub} onClose={onClose}>
-      <GroupCard>
+      {list.groups?.map((g, i) => (
+        <div key={g.label} style={{ marginTop: i ? 20 : 0 }}>
+          <GroupLabel>{g.label}</GroupLabel>
+          <GroupCard>{g.people.map(person)}</GroupCard>
+        </div>
+      ))}
+      {!list.groups && <GroupCard>
         {list.matches?.map(match)}
         {list.table?.map((t, i) => (
           <Line key={t.id} first={i === 0} player={byId[t.id]} title={nameOf(t.id)} mark={t.id === meId} sub={ordinal(t.place)} right={big(String(t.rating))} />
         ))}
-        {list.people?.map((p, i) => (
-          <Line key={p.id} first={i === 0} player={byId[p.id]} title={nameOf(p.id)} sub={`${p.w + p.d + p.l} played`} right={big(`${p.w}–${p.d}–${p.l}`)} onClick={() => onShow({ with: p.id })} />
-        ))}
-      </GroupCard>
+        {list.people?.map(person)}
+      </GroupCard>}
     </ListSheet>
   );
 }

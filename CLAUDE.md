@@ -1607,6 +1607,12 @@ opponents, each the leader's side first ("6–5 · Charlie H leads · 2 drawn"),
 replacing the you won / drawn / they won tallies and the separate count.
 Different years, or your own two, have no head to head and show one half.
 `ratePair` goes to one decimal when a winner would print the loser's figure.
+**Head to head row (built 2027-01-01, no SQL).** Under Matches on Compare, in
+place of "Players ahead of": ahead / level / behind for each side, PEOPLE not
+matches, from the year card's own `side.ahead / level / behind`
+(`headToHeadOf`, tested); a tap lists them in those groups. Green is the better
+(ahead − behind) ÷ faced: a plain difference makes Sam's own example, 4–0–2
+against 2–0–0, a tie, and lets volume decide.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.
