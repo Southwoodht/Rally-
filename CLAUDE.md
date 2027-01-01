@@ -1578,13 +1578,16 @@ columns (`fitName`: smaller, then "Jamie C-W"). The profile's own share card
 keeps "head to head 10–3", which Sam asked for.
 
 **Compare years with somebody else (merged 2027-01-01, no SQL).** Sam: "look at
-my 2026 and compare vs Charlie, or 2025 or 2024". "Compare with someone" on
-every year card (and Change above the table) opens `ComparePicker`; the year
-v year table then sets any of their years beside the one on screen, opening
-on the same year. Same year only, the first row is "Each other", W–D–L each
-way. Taps on the right column list THEIR matches, with their name in the
-sheet. Singles and doubles each offer only people with a year in that sport.
-Not on the shared picture.
+my 2026 and compare vs Charlie, or 2025 or 2024". Compare, beside Share on
+every year card, picks a person (`ComparePicker`, or your own other years)
+and opens a screen of its own: two faces, a year under each (a native
+select), what they did to each other when it is the same year, then number,
+label, number in three groups. Taps on the right list THEIR matches, named in
+the sheet. Not on the shared picture. **Tidied the same day** ("a little messy
+and confusing again"): the first version was a table halfway down the card
+with a second row of year pills. Keep one row of years per screen. The Behind
+/ Ahead lists left the year card too (the hero's ahead / level / behind open
+them) and the scores show three rows, then "Show all scores".
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

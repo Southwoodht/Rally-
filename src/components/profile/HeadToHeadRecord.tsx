@@ -203,20 +203,17 @@ export function ListSheet({ title, sub, colour, onClose, children }: {
   );
 }
 
-export function HeadToHeadLists({ lead, behind, level, self, showAllAhead, onAllAhead, onOpen, year }: {
+export function HeadToHeadLists({ lead, behind, level, self, showAllAhead, onAllAhead, onOpen }: {
   lead: OpponentRecord[]; behind: OpponentRecord[]; level: OpponentRecord[]; self: boolean;
   showAllAhead: boolean; onAllAhead: () => void; onOpen?: (id: string) => void;
-  /** On a year card: these records are that year's alone, and say so. */
-  year?: number;
 }) {
   const worstFirst = worstFirstOf(behind);
   const notes = nemesisNotes(behind);
   const mostPlayed = mostPlayedOf(lead);
-  const when = year ? ` in ${year}` : "";
   return (
     <>
-      <List id="h2h-behind" title={"Behind" + when} hint={self ? "your targets" : undefined} items={worstFirst} notes={notes} onOpen={onOpen} />
-      <List id="h2h-ahead" title={"Ahead" + when} items={mostPlayed} visible={showAllAhead ? undefined : 5} onOpen={onOpen} onAll={onAllAhead} />
+      <List id="h2h-behind" title="Behind" hint={self ? "your targets" : undefined} items={worstFirst} notes={notes} onOpen={onOpen} />
+      <List id="h2h-ahead" title="Ahead" items={mostPlayed} visible={showAllAhead ? undefined : 5} onOpen={onOpen} onAll={onAllAhead} />
     </>
   );
 }

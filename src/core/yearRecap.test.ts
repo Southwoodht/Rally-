@@ -92,6 +92,7 @@ ok(rows("drawn").length === s.d && rows("lost").length === s.l && rows("played")
 ok(rows("unbeaten").length === s.w + s.d && rows("form").length === 5 && rows("month").length === 3, "unbeaten, last five, busiest month");
 ok(rows("run").length === s.bestRun && rows("run").every((m) => m.o === "W"), "the best run lists its wins");
 ok(rows({ with: "charlie" }).length === 3 && rows("firstWins").map((m) => m.opponents[0]).join() === "zaach", "one person's matches; the first-time win");
+ok(yearListing(r, "singles", "ahead", nm)?.people?.length === s.ahead.length, "ahead of: as many people as the number");
 const zr = yearRecap("zaach", 2026, players, matches, [], now)!;
 ok(rows({ with: "sam" }, zr).map((m) => m.id + m.o).join() === rows({ with: "zaach" }).map((m) => m.id + (m.o === "W" ? "L" : m.o === "L" ? "W" : "D")).join(), "two people's years list the same matches, the other way round");
 ok(rows("bestWin")[0]?.id === r.bestWin!.matchId, "best win opens that match");

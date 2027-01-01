@@ -10,7 +10,7 @@ import type { MatchScore } from "./yearScores";
 export type YearList =
   | "played" | "won" | "drawn" | "lost" | "winRate" | "unbeaten" | "form" | "run" | "month"
   | "sets" | "games" | "bagelsWon" | "bagelsLost" | "tiebreaks" | "deciders" | "biggest" | "closest"
-  | "bestWin" | "firstWins" | "rating" | "place" | "people"
+  | "bestWin" | "firstWins" | "rating" | "place" | "people" | "ahead"
   | { with: string } | { partner: string };
 
 export interface ListedMatch extends YearMatch {
@@ -91,6 +91,7 @@ export function yearListing(r: YearRecap, sport: "singles" | "doubles", what: Ye
         all.map((m) => ({ ...m, note: signed(m.ratingChange || 0), noteWay: way(m.ratingChange || 0, 0) }))) : null;
     case "place": return sport === "singles" && r.place
       ? { title: "The club's table", sub: `As it stood ${inYear}. Only players with a settled rating have a place.`, table: r.place.table } : null;
+    case "ahead": return side.ahead.length ? { title: `Ahead of ${side.ahead.length}`, sub: `More wins than losses against them ${inYear}`, people: side.ahead } : null;
     case "people": {
       const people = [...side.ahead, ...side.level, ...side.behind];
       return people.length ? { title: plural(people.length, "player") + " faced", sub: `${side.ahead.length} ahead of, ${side.level.length} level with, ${side.behind.length} behind`, people } : null;
