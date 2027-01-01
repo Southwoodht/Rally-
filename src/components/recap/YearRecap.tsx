@@ -100,7 +100,7 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: n
   const x = recordAmong(A, topA), y = recordAmong(B, topB);
   if (sport === "singles" && (x || y)) {
     const word = topA.length === 3 && topB.length === 3 ? "top 3" : "top players", title = "Against the " + word;
-    rows.push({ group, label: "v the " + word, show: { among: topA, title }, showB: { among: topB, title }, a: x ? rec(x) : "–", b: y ? rec(y) : "–", better: null });
+    rows.push({ group, label: "Record v " + word, show: { among: topA, title }, showB: { among: topB, title }, a: x ? rec(x) : "–", b: y ? rec(y) : "–", better: null });
   }
   group = "Scores";
   add("Sets won", "sets", s(A, "sets"), s(B, "sets"), pc);
@@ -459,7 +459,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
         return (side.scores?.scored || 0) < side.played || (theirs.scores?.scored || 0) < theirs.played ? `Only from matches with a score: ${of(side, 0)} and ${of(theirs, 1)}.` : null;
       }
       if (g === "Same opponents") return "Green is the better win rate against that person, however many times they played.";
-      if (g !== "Matches" || !vsRows.some((x) => x.label.startsWith("v the top"))) return null;
+      if (g !== "Matches" || !vsRows.some((x) => x.label.startsWith("Record v top"))) return null;
       const names = (r: Recap) => {
         const l = topPlayers(r, two).map((id) => distinctFirstName(byId[id], players));
         return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "nobody";
