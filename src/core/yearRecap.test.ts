@@ -1,6 +1,6 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
 import { computeGlicko } from "./glicko";
-import { againstEach, commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
+import { againstEach, commonOpponents, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
@@ -110,6 +110,9 @@ const side = (id: string) => yearRecap(id, 2026, players, ex, [], now)!.singles!
 const each = againstEach(side("sam"), side("charlie"), ["sam", "charlie"]);
 ok(each.map((x) => x.id + ":" + x.better).join() === "zaach:b,hugh:null", "4-0 and 1-0 are level; 3-2-11 beats 0-3; not each other");
 ok(each[0].b.w === 3 && each[0].b.d === 2 && each[0].b.l === 11 && each[0].a.l === 3, "each record is against that person alone");
+ok(ratePair(each[0].a, each[0].b).join() === "0%,19%", "the rate under Zaach's row");
+ok(ratePair(each[1].a, each[1].b).join() === "100%,100%", "level reads the same");
+ok(ratePair({ w: 1, d: 0, l: 1 }, { w: 56, d: 0, l: 57 }).join() === "50.0%,49.6%", "a winner never prints the same rate as the loser");
 const dAm = recordAmong(r3.doubles!, r3.doubles!.matches[0].opponents)!;
 ok(dAm.w + dAm.d + dAm.l <= 2, "a doubles match against two of them counts once");
 ok(rows("bestWin")[0]?.id === r.bestWin!.matchId, "best win opens that match");

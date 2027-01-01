@@ -10,7 +10,7 @@ import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
 import { FormDots, SurfaceCard } from "@/components/ui/Surfaces";
 import { levelNow } from "@/core/levels";
 import type { H2HRecord } from "@/core/rivals";
-import { againstEach, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
+import { againstEach, ratePair, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
 import type { YearRecap as Recap, YearSide } from "@/core/yearRecap";
 import { shareOf, type ScorePick, type YearScores } from "@/core/yearScores";
 import { YearListSheet } from "@/components/recap/YearListSheet";
@@ -72,7 +72,7 @@ function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short 
 /** Shared opponents shown before "Show all". */
 const EACH_SHOWN = 6;
 
-interface VsRow { group: "Same opponents" | "Matches" | "Scores" | "In the club"; label: string; /** When two labels could match. */ key?: string; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
+interface VsRow { group: "Same opponents" | "Matches" | "Scores" | "In the club"; label: string; /** When two labels could match. */ key?: string; /** Win rates, under each record. */ rates?: [string, string]; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
 
 /** One year beside another. A dash is a number that year doesn't have, and
  *  is never beaten by one that does. */
@@ -81,7 +81,7 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: n
   if (!A || !B) return [];
   const rows: VsRow[] = [];
   let group: VsRow["group"] = "Matches";
-  for (const x of againstEach(A, B, two)) rows.push({ group: "Same opponents", key: x.id, label: oppName(x.id), show: { with: x.id }, a: rec(x.a), b: rec(x.b), better: x.better });
+  for (const x of againstEach(A, B, two)) rows.push({ group: "Same opponents", key: x.id, label: oppName(x.id), show: { with: x.id }, a: rec(x.a), b: rec(x.b), rates: ratePair(x.a, x.b), better: x.better });
   const add = (label: string, list: YearList, x: number | null, y: number | null, show: (n: number) => string = String, judge: "high" | "low" | null = "high") => {
     if (x == null && y == null) return;
     const better = x == null || y == null || x === y || !judge ? null : (x > y) === (judge === "high") ? "a" : "b";
@@ -435,9 +435,10 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   if (comparing && vs != null && vsRows.length) {
     const theirName = rival ? distinctFirstName(rival, players) : meName;
     const number = (row: VsRow, k: "a" | "b") => (
-      <Tap onTap={tap(k === "b" && row.showB ? row.showB : row.show, k === "b")} label={`${row.label}, ${k === "a" ? meName : theirName} ${k === "a" ? year : vs}: ${row[k]}`}
-        style={{ padding: "13px 0", textAlign: "center", whiteSpace: "nowrap", ...tabular, fontFamily: body, fontSize: 16, fontWeight: row.better === k ? 700 : 500, color: row.better === k ? FORM_WIN : FEED_TEXT_HI }}>
+      <Tap onTap={tap(k === "b" && row.showB ? row.showB : row.show, k === "b")} label={`${row.label}, ${k === "a" ? meName : theirName} ${k === "a" ? year : vs}: ${row[k]}${row.rates ? ", " + row.rates[k === "a" ? 0 : 1] + " won" : ""}`}
+        style={{ padding: row.rates ? "10px 0" : "13px 0", textAlign: "center", whiteSpace: "nowrap", ...tabular, fontFamily: body, fontSize: 16, fontWeight: row.better === k ? 700 : 500, color: row.better === k ? FORM_WIN : FEED_TEXT_HI }}>
         {row.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" }}>{row[k]}</span> : row[k]}
+        {row.rates && <span style={{ display: "block", fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 3 }}>{row.rates[k === "a" ? 0 : 1]}</span>}
       </Tap>
     );
     // Who did better against more of the people both of them played.
@@ -445,11 +446,20 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
     const greens = (k: "a" | "b") => each.filter((x) => x.better === k).length;
     const level = each.length - greens("a") - greens("b");
     const sides = rival ? [meName, theirName] : [String(year), String(vs)];
-    const verdict = (i: 0 | 1) => {
-      const mine = greens(i ? "b" : "a"), ahead = mine > greens(i ? "a" : "b");
-      return <span style={{ whiteSpace: "nowrap", fontWeight: 700, color: ahead ? FORM_WIN : FEED_TEXT_HI, ...(ahead ? { background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px", margin: "0 -7px" } : {}) }}>{sides[i]} {mine}</span>;
+    /** One half of the verdict: the leader's side of the score first, then
+     *  who that is and how many went to neither. */
+    const half = (title: string, a: number, b: number, neither: string, none: string) => {
+      const won = a === b ? null : a > b ? 0 : 1, played = a + b > 0 || !!neither;
+      const who = won == null ? "Even" : !rival ? sides[won] + " was better" : sides[won] === "You" ? "You lead" : sides[won] + " leads";
+      return (
+        <div style={{ textAlign: "center", fontFamily: body, color: FEED_TEXT_MID, padding: "0 4px" }}>
+          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{title}</div>
+          <div style={{ ...tabular, fontFamily: display, fontWeight: 700, fontSize: 34, lineHeight: 1, color: FEED_TEXT_HI }}>{played ? `${Math.max(a, b)}–${Math.min(a, b)}` : "–"}</div>
+          <div style={{ fontWeight: 700, fontSize: 14, color: won == null ? FEED_TEXT_MID : FEED_TEXT_HI, marginTop: 7 }}>{played ? who : none}</div>
+          {neither && <div style={{ ...tabular, fontWeight: 500, fontSize: 13, marginTop: 2 }}>{neither}</div>}
+        </div>
+      );
     };
-    const dot = <span style={{ margin: "0 12px" }}>·</span>;
     /** What a group's numbers rest on. */
     const noteFor = (g: VsRow["group"]): string | null => {
       const theirs = other![sport]!;
@@ -470,12 +480,6 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
         : `Top players: ${names(recap)} in ${year}; ${names(other!)} in ${vs}.`;
     };
     const columns = "minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr)";
-    const tally = (n: number, label: string, colour: string) => (
-      <div style={{ textAlign: "center" }}>
-        <div style={{ ...tabular, fontFamily: display, fontWeight: 700, fontSize: 34, lineHeight: 1, color: colour }}>{n}</div>
-        <div style={{ fontFamily: body, fontWeight: 500, fontSize: 13, color: FEED_TEXT_MID, marginTop: 5 }}>{label}</div>
-      </div>
-    );
     return (
       <div ref={top} className="sw-overlay-inner" style={wrap}>
         <SubHeader title="Compare" onBack={() => setComparing(false)} />
@@ -485,20 +489,12 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
             <span style={{ fontFamily: body, fontWeight: 500, fontSize: 15, color: FEED_TEXT_MID }}>v</span>
             <Face player={rival || me} name={theirName} year={vs} years={others} onYear={setAgainst} onChange={() => setChoosing(true)} />
           </div>
-          {met && (
-            <div style={rule}>
-              <div style={{ textAlign: "center", fontFamily: body, fontWeight: 600, fontSize: 13, color: FEED_TEXT_MID, marginBottom: 12 }}>{met.w + met.d + met.l ? `Against each other in ${year}` : `Didn’t play each other in ${year}`}</div>
-              {met.w + met.d + met.l > 0 && (
-                <Tap onTap={tap({ with: rivalId! })} label="Show their matches against each other" style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr 1fr" }}>
-                  {tally(met.w, `${meName} won`, met.w > met.l ? FEED_LIME : FEED_TEXT_HI)}{tally(met.d, "drawn", FEED_TEXT_HI)}{tally(met.l, `${theirName} won`, met.l > met.w ? FEED_LIME : FEED_TEXT_HI)}
-                </Tap>
-              )}
-            </div>
-          )}
-          {each.length > 0 && (
-            <div style={{ ...rule, ...tabular, textAlign: "center", fontFamily: body, fontWeight: 500, fontSize: 15, color: FEED_TEXT_MID }}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{rival ? "Better against the same opponents" : "Better year against the same opponents"}</div>
-              {verdict(0)}{dot}{level > 0 && <><span style={{ whiteSpace: "nowrap" }}>Level {level}</span>{dot}</>}{verdict(1)}
+          {(met || each.length > 0) && (
+            <div style={{ ...rule, display: "grid", gridTemplateColumns: met ? "1fr 1fr" : "1fr", alignItems: "start" }}>
+              {met && (met.w + met.d + met.l > 0
+                ? <Tap onTap={tap({ with: rivalId! })} label="Show their matches against each other" style={{ width: "100%" }}>{half("Head to head", met.w, met.l, met.d ? `${met.d} drawn` : "", "")}</Tap>
+                : half("Head to head", 0, 0, "", `Didn’t play in ${year}`))}
+              {half("Same opponents", greens("a"), greens("b"), level ? `${level} level` : "", "Nobody in common")}
             </div>
           )}
         </SurfaceCard>

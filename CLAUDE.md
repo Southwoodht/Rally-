@@ -1593,13 +1593,20 @@ opponent, not as totals... give the green to whoever has the better win rate
 against that person. Then count those. That stops volume deciding it."
 `againstEach` in core/yearLists.ts (tested on his own example): a row per
 person both played in those years, never each other, and the count of them
-("You 5 · Level 1 · Charlie E 0") is the ONLY verdict at the top. 4–0 and 1–0
+is all the Same opponents verdict at the top counts. 4–0 and 1–0
 are level. It replaced, hours after it shipped, one "Same opponents" total and
 a count of every green row. "Record v top 3" (`topPlayers`, leaving out the two
 being compared; singles only) is still a total, so it is never green, and is
 named as a record so it doesn't look like a contest. Level rows stay level: a
 games-won tiebreak was offered as optional and left out ("level is honest"). The
 Scores group says how many matches had a score on each side.
+**Verdict in two halves (built 2027-01-01, no SQL).** Sam: head to head "into
+the top verdict too... the two fairest measures together", and the win rate
+under each same-opponent record. The top card is now Head to head beside Same
+opponents, each the leader's side first ("6–5 · Charlie H leads · 2 drawn"),
+replacing the you won / drawn / they won tallies and the separate count.
+Different years, or your own two, have no head to head and show one half.
+`ratePair` goes to one decimal when a winner would print the loser's figure.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.

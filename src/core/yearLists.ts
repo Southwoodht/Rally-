@@ -44,6 +44,15 @@ export function againstEach(a: YearSide, b: YearSide, not: string[]) {
   });
 }
 
+/** The two win rates as they are printed. Whole numbers, unless that would
+ *  show the same figure on both with one of them marked better. */
+export function ratePair(a: { w: number; d: number; l: number }, b: { w: number; d: number; l: number }): [string, string] {
+  const r = (t: typeof a) => (100 * t.w) / (t.w + t.d + t.l);
+  const x = r(a), y = r(b);
+  const places = Math.round(x) === Math.round(y) && Math.abs(x - y) > 1e-9 ? 1 : 0;
+  return [x.toFixed(places) + "%", y.toFixed(places) + "%"];
+}
+
 /** The best three in the club that year, leaving out the two being compared
  *  so both are judged on the same people. */
 export const topPlayers = (r: YearRecap, not: string[]): string[] => r.ranked.filter((id) => !not.includes(id)).slice(0, 3);
