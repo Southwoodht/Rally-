@@ -10,7 +10,7 @@ import { GroupCard, GroupLabel } from "@/components/ui/Grouped";
 import { FormDots, SurfaceCard } from "@/components/ui/Surfaces";
 import { levelNow } from "@/core/levels";
 import type { H2HRecord } from "@/core/rivals";
-import { commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
+import { againstEach, recordAmong, topPlayers, yearListing, type YearList } from "@/core/yearLists";
 import type { YearRecap as Recap, YearSide } from "@/core/yearRecap";
 import { shareOf, type ScorePick, type YearScores } from "@/core/yearScores";
 import { YearListSheet } from "@/components/recap/YearListSheet";
@@ -69,18 +69,19 @@ function scoreFacts(s: YearScores | null, nameOf: (id: string) => string, short 
   return out;
 }
 
-/** Matches each before a like-for-like record can be the better one. */
-const LIKE_MIN = 3;
+/** Shared opponents shown before "Show all". */
+const EACH_SHOWN = 6;
 
-interface VsRow { group: "Matches" | "Like for like" | "Scores" | "In the club"; label: string; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
+interface VsRow { group: "Same opponents" | "Matches" | "Scores" | "In the club"; label: string; /** When two labels could match. */ key?: string; /** The right-hand list, when it is a different one. */ showB?: YearList; /** What a tap on either number lists. */ show: YearList; a: string; b: string; /** which side did better, when better means something */ better: "a" | "b" | null }
 
 /** One year beside another. A dash is a number that year doesn't have, and
  *  is never beaten by one that does. */
-function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: number, two: string[]): VsRow[] {
+function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: number, two: string[], oppName: (id: string) => string): VsRow[] {
   const A = sport === "singles" ? a.singles : a.doubles, B = sport === "singles" ? b.singles : b.doubles;
   if (!A || !B) return [];
   const rows: VsRow[] = [];
   let group: VsRow["group"] = "Matches";
+  for (const x of againstEach(A, B, two)) rows.push({ group: "Same opponents", key: x.id, label: oppName(x.id), show: { with: x.id }, a: rec(x.a), b: rec(x.b), better: x.better });
   const add = (label: string, list: YearList, x: number | null, y: number | null, show: (n: number) => string = String, judge: "high" | "low" | null = "high") => {
     if (x == null && y == null) return;
     const better = x == null || y == null || x === y || !judge ? null : (x > y) === (judge === "high") ? "a" : "b";
@@ -94,21 +95,12 @@ function versus(a: Recap, b: Recap, sport: "singles" | "doubles", currentYear: n
   add("Unbeaten", "unbeaten", A.unbeatenRate, B.unbeatenRate, pc);
   add("Best run", "run", A.bestRun, B.bestRun);
   add("Players ahead of", "ahead", A.ahead.length, B.ahead.length);
-  group = "Like for like";
-  // Green on win rate, and only with a few matches each: 1–0–0 proves nothing.
-  const against = (label: string, title: string, idsA: string[], idsB: string[]) => {
-    const x = recordAmong(A, idsA), y = recordAmong(B, idsB);
-    if (!x && !y) return;
-    const n = (r: typeof x) => (r ? r.w + r.d + r.l : 0);
-    const gap = x && y && Math.min(n(x), n(y)) >= LIKE_MIN ? x.w / n(x) - y.w / n(y) : 0;
-    rows.push({ group, label, show: { among: idsA, title }, showB: { among: idsB, title }, a: x ? rec(x) : "–", b: y ? rec(y) : "–", better: gap > 0 ? "a" : gap < 0 ? "b" : null });
-  };
-  const shared = commonOpponents(A, B, two);
-  if (shared.length) against("Same opponents", "Same opponents", shared, shared);
+  // A total, so it is never green: who they met, and how often, decides it.
   const topA = topPlayers(a, two), topB = topPlayers(b, two);
-  if (sport === "singles" && topA.length && topB.length) {
-    const word = topA.length === 3 && topB.length === 3 ? "top 3" : "top players";
-    against("v the " + word, "Against the " + word, topA, topB);
+  const x = recordAmong(A, topA), y = recordAmong(B, topB);
+  if (sport === "singles" && (x || y)) {
+    const word = topA.length === 3 && topB.length === 3 ? "top 3" : "top players", title = "Against the " + word;
+    rows.push({ group, label: "v the " + word, show: { among: topA, title }, showB: { among: topB, title }, a: x ? rec(x) : "–", b: y ? rec(y) : "–", better: null });
   }
   group = "Scores";
   add("Sets won", "sets", s(A, "sets"), s(B, "sets"), pc);
@@ -322,6 +314,7 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   const [sheet, setSheet] = useState<H2HGroup | null>(null);
   /** The list open over the card, and whether it is from the year beside it. */
   const [listed, setListed] = useState<{ what: YearList; beside?: boolean } | null>(null);
+  const [allEach, setAllEach] = useState(false);
   const [allScores, setAllScores] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -345,7 +338,9 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
   const tap = (what: YearList, beside = false) => (listFor(what, beside) ? () => setListed({ what, beside }) : undefined);
   const facts = factsFor(recap, sport, nameOf);
   const scores = scoreFacts(side.scores, nameOf);
-  const vsRows = other ? versus(recap, other, sport, currentYear, [me?.id, rivalId || me?.id]) : [];
+  /** The two being compared, who are never their own opposition. */
+  const two = [me?.id, rivalId || me?.id];
+  const vsRows = other ? versus(recap, other, sport, currentYear, two, (id) => distinctFirstName(byId[id], players)) : [];
   const canPick = (players || []).some((p: any) => p.id !== me?.id && !p.inactive && !isFormerPlayer(p));
   const meName = self ? "You" : distinctFirstName(me, players);
   /** What the two did to each other, when it is the same year for both. */
@@ -445,13 +440,16 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
         {row.better === k ? <span style={{ background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px" }}>{row[k]}</span> : row[k]}
       </Tap>
     );
-    // Who has more of the greens, in a line.
-    const greens = (k: "a" | "b") => vsRows.filter((x) => x.better === k).length;
+    // Who did better against more of the people both of them played.
+    const each = vsRows.filter((x) => x.group === "Same opponents");
+    const greens = (k: "a" | "b") => each.filter((x) => x.better === k).length;
+    const level = each.length - greens("a") - greens("b");
     const sides = rival ? [meName, theirName] : [String(year), String(vs)];
     const verdict = (i: 0 | 1) => {
       const mine = greens(i ? "b" : "a"), ahead = mine > greens(i ? "a" : "b");
       return <span style={{ whiteSpace: "nowrap", fontWeight: 700, color: ahead ? FORM_WIN : FEED_TEXT_HI, ...(ahead ? { background: "var(--form-chip, transparent)", borderRadius: 8, padding: "2px 7px", margin: "0 -7px" } : {}) }}>{sides[i]} {mine}</span>;
     };
+    const dot = <span style={{ margin: "0 12px" }}>·</span>;
     /** What a group's numbers rest on. */
     const noteFor = (g: VsRow["group"]): string | null => {
       const theirs = other![sport]!;
@@ -460,19 +458,16 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
         const of = (x: YearSide, i: number) => rival ? `${x.scores?.scored || 0} of ${whoseYear[i]} ${x.played}` : `${x.scores?.scored || 0} of ${x.played} in ${i ? vs : year}`;
         return (side.scores?.scored || 0) < side.played || (theirs.scores?.scored || 0) < theirs.played ? `Only from matches with a score: ${of(side, 0)} and ${of(theirs, 1)}.` : null;
       }
-      if (g !== "Like for like") return null;
-      const two = [me?.id, rivalId || me?.id];
-      const first = (ids: string[]) => ids.map((id) => distinctFirstName(byId[id], players));
-      const listed = (names: string[]) => (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]);
-      const same = first(commonOpponents(side, theirs, two));
-      const out: string[] = [];
-      if (same.length) out.push(`${rival ? "Both played" : "Played in both"}: ${listed(same.length > 4 ? [...same.slice(0, 3), `${same.length - 3} more`] : same)}.`);
-      if (sport === "singles") {
-        const a = topPlayers(recap, two), b = topPlayers(other!, two);
-        if (a.length && a.join() === b.join()) out.push(`${a.length === 3 ? "Top 3" : "Top players"}${rival ? ` besides ${self ? "you" : "these"} two` : ""}: ${listed(first(a))}.`);
-        else if (a.length && b.length) out.push(`Top players: ${listed(first(a))} in ${year}; ${listed(first(b))} in ${vs}.`);
-      }
-      return out.join(" ") || null;
+      if (g === "Same opponents") return "Green is the better win rate against that person, however many times they played.";
+      if (g !== "Matches" || !vsRows.some((x) => x.label.startsWith("v the top"))) return null;
+      const names = (r: Recap) => {
+        const l = topPlayers(r, two).map((id) => distinctFirstName(byId[id], players));
+        return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "nobody";
+      };
+      const a = topPlayers(recap, two), b = topPlayers(other!, two);
+      return a.join() === b.join()
+        ? `${a.length === 3 ? "Top 3" : "Top players"}${rival ? ` besides ${self ? "you" : "these"} two` : ""}: ${names(recap)}.`
+        : `Top players: ${names(recap)} in ${year}; ${names(other!)} in ${vs}.`;
     };
     const columns = "minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr)";
     const tally = (n: number, label: string, colour: string) => (
@@ -500,26 +495,29 @@ export function YearRecap({ startYear, currentYear, startSport = "singles", year
               )}
             </div>
           )}
-          {greens("a") + greens("b") > 0 && (
+          {each.length > 0 && (
             <div style={{ ...rule, ...tabular, textAlign: "center", fontFamily: body, fontWeight: 500, fontSize: 15, color: FEED_TEXT_MID }}>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Better numbers</div>
-              {verdict(0)}<span style={{ margin: "0 14px" }}>·</span>{verdict(1)}
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{rival ? "Better against the same opponents" : "Better year against the same opponents"}</div>
+              {verdict(0)}{dot}{level > 0 && <><span style={{ whiteSpace: "nowrap" }}>Level {level}</span>{dot}</>}{verdict(1)}
             </div>
           )}
         </SurfaceCard>
-        {(["Matches", "Like for like", "Scores", "In the club"] as const).map((g) => {
-          const rows = vsRows.filter((x) => x.group === g);
+        {(["Same opponents", "Matches", "Scores", "In the club"] as const).map((g) => {
+          const found = vsRows.filter((x) => x.group === g);
+          const cut = g === "Same opponents" && !allEach && found.length > EACH_SHOWN;
+          const rows = cut ? found.slice(0, EACH_SHOWN) : found;
           return rows.length > 0 && (
             <div key={g} style={{ marginTop: 22 }}>
               <GroupLabel>{g}</GroupLabel>
               <GroupCard>
                 {rows.map((x, i) => (
-                  <div key={x.label} style={{ display: "grid", gridTemplateColumns: columns, alignItems: "center", borderTop: i ? "1px solid " + LINE : "none" }}>
+                  <div key={x.key || x.label} style={{ display: "grid", gridTemplateColumns: columns, alignItems: "center", borderTop: i ? "1px solid " + LINE : "none" }}>
                     {number(x, "a")}
                     <span style={{ textAlign: "center", fontFamily: body, fontWeight: 500, fontSize: 14, color: FEED_TEXT_MID }}>{x.label}</span>
                     {number(x, "b")}
                   </div>
                 ))}
+                {cut && <button type="button" onClick={() => setAllEach(true)} style={{ width: "100%", padding: "13px 16px", background: "none", border: "none", borderTop: "1px solid " + LINE, fontFamily: body, fontWeight: 600, fontSize: 14, color: FEED_TEXT_HI, cursor: "pointer" }}>Show all {found.length}</button>}
               </GroupCard>
               {noteFor(g) && <div style={{ ...tabular, fontFamily: body, fontWeight: 500, fontSize: 13, lineHeight: 1.45, color: FEED_TEXT_MID, margin: "8px 16px 0" }}>{noteFor(g)}</div>}
             </div>

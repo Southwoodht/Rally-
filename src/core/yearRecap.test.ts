@@ -1,6 +1,6 @@
 // Tests for core/yearRecap.ts. Plain TypeScript with an assert; relative imports (see CLAUDE.md §1).
 import { computeGlicko } from "./glicko";
-import { commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
+import { againstEach, commonOpponents, recordAmong, topPlayers, yearListing, type YearList } from "./yearLists";
 import { recapWindow, recapYears, yearRecap } from "./yearRecap";
 
 let failures = 0, checks = 0;
@@ -103,6 +103,13 @@ ok(commonOpponents(s, cr.singles!, ["sam", "charlie"]).join() === "zaach", "Zaac
 const am = recordAmong(s, ["zaach", "charlie"])!;
 const amList = yearListing(r, "singles", { among: ["zaach", "charlie"], title: "x" }, nm)!.people!;
 ok(am.w === 3 && am.d === 1 && am.l === 1 && amList.reduce((t, p) => t + p.w + p.d + p.l, 0) === 5, "the people listed add up to the record");
+// Sam's own example: volume must not decide it.
+const many = (me: string, them: string, w: number, d: number, l: number) => [...Array(w).fill("p1"), ...Array(d).fill("draw"), ...Array(l).fill("p2")].map((o) => M(me, them, o, "2026-05-05"));
+const ex = [...many("sam", "hugh", 4, 0, 0), ...many("charlie", "hugh", 1, 0, 0), ...many("sam", "zaach", 0, 0, 3), ...many("charlie", "zaach", 3, 2, 11), ...many("sam", "charlie", 2, 0, 0)];
+const side = (id: string) => yearRecap(id, 2026, players, ex, [], now)!.singles!;
+const each = againstEach(side("sam"), side("charlie"), ["sam", "charlie"]);
+ok(each.map((x) => x.id + ":" + x.better).join() === "zaach:b,hugh:null", "4-0 and 1-0 are level; 3-2-11 beats 0-3; not each other");
+ok(each[0].b.w === 3 && each[0].b.d === 2 && each[0].b.l === 11 && each[0].a.l === 3, "each record is against that person alone");
 const dAm = recordAmong(r3.doubles!, r3.doubles!.matches[0].opponents)!;
 ok(dAm.w + dAm.d + dAm.l <= 2, "a doubles match against two of them counts once");
 ok(rows("bestWin")[0]?.id === r.bestWin!.matchId, "best win opens that match");

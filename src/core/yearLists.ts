@@ -30,6 +30,20 @@ export function commonOpponents(a: YearSide, b: YearSide, not: string[]): string
     .sort((x, y) => count(a, y) + count(b, y) - count(a, x) - count(b, x));
 }
 
+/**
+ * Each shared opponent on their own line, and who did better against them:
+ * the higher win rate, nobody when it is equal (Sam, 2027-01-01: "compare per
+ * opponent, not as totals... that stops volume deciding it").
+ */
+export function againstEach(a: YearSide, b: YearSide, not: string[]) {
+  return commonOpponents(a, b, not).map((id) => {
+    const x = recordAmong(a, [id])!, y = recordAmong(b, [id])!;
+    // Cross-multiplied, so 1 of 3 and 2 of 6 are exactly level.
+    const gap = x.w * (y.w + y.d + y.l) - y.w * (x.w + x.d + x.l);
+    return { id, a: x, b: y, better: (gap > 0 ? "a" : gap < 0 ? "b" : null) as "a" | "b" | null };
+  });
+}
+
 /** The best three in the club that year, leaving out the two being compared
  *  so both are judged on the same people. */
 export const topPlayers = (r: YearRecap, not: string[]): string[] => r.ranked.filter((id) => !not.includes(id)).slice(0, 3);

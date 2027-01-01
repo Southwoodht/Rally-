@@ -1588,14 +1588,16 @@ and confusing again"): the first version was a table halfway down the card
 with a second row of year pills. Keep one row of years per screen. The Behind
 / Ahead lists left the year card too (the hero's ahead / level / behind open
 them) and the scores show three rows, then "Show all scores".
-**Like for like (merged 2027-01-01, no SQL).** From a list Sam passed on: the
-Scores group says how many matches had a score on each side; "Same opponents"
-is each record against everyone they both played in those years
-(`commonOpponents`); "v the top 3" is against the three best-placed players
-in that year's table LEAVING OUT the two being compared (`topPlayers`), so in
-the same year both are judged on the same people; singles only. Green there is win rate and needs
-`LIKE_MIN` (3) matches each. "Better numbers · You 3 · Charlie H 6" counts
-the green rows. All in core/yearLists.ts, tested.
+**Same opponents, one by one (built 2027-01-01, no SQL).** Sam: "compare per
+opponent, not as totals... give the green to whoever has the better win rate
+against that person. Then count those. That stops volume deciding it."
+`againstEach` in core/yearLists.ts (tested on his own example): a row per
+person both played in those years, never each other, and the count of them
+("You 5 · Level 1 · Charlie E 0") is the ONLY verdict at the top. 4–0 and 1–0
+are level. It replaced, hours after it shipped, one "Same opponents" total and
+a count of every green row. "v the top 3" (`topPlayers`, leaving out the two
+being compared; singles only) is still a total, so it is never green. The
+Scores group says how many matches had a score on each side.
 
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.
