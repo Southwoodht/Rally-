@@ -38,13 +38,14 @@ export function YearCards({ playerId, players, matches, doubles = NONE, clubName
   }), [playerId, matches, doubles, now]);
   // One year at a time, and only a year that is on screen: each is a replay
   // of the club's ratings.
-  const load = useCallback((y: number) => yearRecap(playerId, y, players, matches, doubles), [playerId, players, matches, doubles]);
+  const load = useCallback((y: number, who: string = playerId) => yearRecap(who, y, players, matches, doubles), [playerId, players, matches, doubles]);
+  const yearsOf = useCallback((who: string, kind: "singles" | "doubles") => recapYears(who, kind === "singles" ? matches : [], kind === "doubles" ? doubles : NONE, now), [matches, doubles, now]);
   const first = startYear ?? (sport ? years[sport][0] : undefined) ?? years.all[0];
   if (first == null) return null;
   return (
     <div className="sw-overlay" style={{ position: "fixed", inset: 0, zIndex, overflowY: "auto", WebkitOverflowScrolling: "touch", background: COURT }}>
       <YearRecap
-        startYear={first} currentYear={now} startSport={sport} years={years.all} sportYears={years} load={load}
+        startYear={first} currentYear={now} startSport={sport} years={years.all} sportYears={years} load={load} yearsOf={yearsOf}
         me={players.find((p: any) => p.id === playerId)} self={self} players={players} clubName={clubName} onBack={onBack}
       />
     </div>

@@ -1577,6 +1577,15 @@ record columns and "old → new" by the dots, and never cuts a name in those
 columns (`fitName`: smaller, then "Jamie C-W"). The profile's own share card
 keeps "head to head 10–3", which Sam asked for.
 
+**Compare years with somebody else (built 2027-01-01, no SQL).** Sam: "look at
+my 2026 and compare vs Charlie, or 2025 or 2024". "Compare with someone" on
+every year card (and Change above the table) opens `ComparePicker`; the year
+v year table then sets any of their years beside the one on screen, opening
+on the same year. Same year only, the first row is "Each other", W–D–L each
+way. Taps on the right column list THEIR matches, with their name in the
+sheet. Singles and doubles each offer only people with a year in that sport.
+Not on the shared picture.
+
 **Swipe back (merged 2026-11-02).** Sam: "swipe left to right and it goes
 back, most apps do it" — iOS gives a home-screen web app no back-swipe.
 `ui/SwipeBack.tsx` (root layout) presses the screen's OWN Back button: any
